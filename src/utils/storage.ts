@@ -957,9 +957,12 @@ export function removeFavorite(id: string): Favorite[] {
 
 export function renameFavorite(id: string, newName: string): Favorite[] {
 	const favorites = loadFavorites();
-	const updated = favorites.map((f) =>
-		f.id === id ? { ...f, name: newName } : f,
-	);
-	saveFavorites(updated);
-	return updated;
+	const maybeFavorite = favorites.find((favorite) => favorite.id === id);
+
+	if (maybeFavorite) {
+		maybeFavorite.name = newName;
+		saveFavorites(favorites);
+	}
+
+	return favorites;
 }

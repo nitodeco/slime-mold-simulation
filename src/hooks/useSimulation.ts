@@ -5,6 +5,7 @@ import {
 	onCleanup,
 	onMount,
 } from "solid-js";
+
 import {
 	getGridDimensions,
 	MAX_RESOLUTION_SCALE,
@@ -631,7 +632,11 @@ export function useSimulation() {
 
 	function setCanvasRef(canvas: HTMLCanvasElement) {
 		canvasRef = canvas;
-		initGPU();
+		initGPU().catch((error) => {
+			console.error("Failed to initialize WebGPU:", error);
+			setWebGPUSupported(false);
+			setGpuInitializing(false);
+		});
 	}
 
 	function handleToggleRecording() {

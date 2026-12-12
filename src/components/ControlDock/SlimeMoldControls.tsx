@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+
 import type { SlimeConfig, SpeciesConfig } from "../../core/slime";
 import type { LockedSettings } from "../../utils/storage";
 import { LockButton } from "../LockButton";

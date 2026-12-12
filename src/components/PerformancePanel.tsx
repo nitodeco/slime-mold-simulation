@@ -1,4 +1,5 @@
 import type { Accessor } from "solid-js";
+
 import type { GridDimensions } from "../constants";
 
 interface Props {

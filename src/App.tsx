@@ -1,5 +1,6 @@
 import { Menu } from "lucide-solid";
 import { createSignal, Show } from "solid-js";
+
 import { Button } from "./components/Button";
 import { Canvas } from "./components/Canvas";
 import { ControlDock } from "./components/ControlDock/ControlDock";

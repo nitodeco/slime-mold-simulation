@@ -1,6 +1,3 @@
 {
-  "recommendations": [
-    "biomejs.biome",
-    "polymeilex.wgsl"
-  ]
+	"recommendations": ["oxc.oxc-vscode", "polymeilex.wgsl"]
 }

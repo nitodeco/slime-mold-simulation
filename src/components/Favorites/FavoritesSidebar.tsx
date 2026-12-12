@@ -1,5 +1,6 @@
 import { Edit2, Play, Trash2, X } from "lucide-solid";
 import { createSignal, For, onMount } from "solid-js";
+
 import {
 	type Favorite,
 	loadFavorites,

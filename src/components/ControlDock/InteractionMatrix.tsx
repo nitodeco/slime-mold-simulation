@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+
 import { getColorPreset, type SlimeConfig } from "../../core/slime";
 import { LockButton } from "../LockButton";
 import { Popover } from "../Popover";

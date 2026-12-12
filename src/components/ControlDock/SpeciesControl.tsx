@@ -1,4 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
+
 import {
 	COLOR_PRESETS,
 	type ColorPreset,

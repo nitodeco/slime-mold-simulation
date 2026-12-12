@@ -25,7 +25,7 @@ From these basic rules, complex patterns emerge.
 - **[WebGPU](https://www.w3.org/TR/webgpu/)** - GPU compute and rendering
 - **[Tailwind CSS](https://tailwindcss.com/)** - Styling
 - **[Vite](https://vitejs.dev/)** - Building & bundling
-- **[Biome](https://biomejs.dev/)** - Linting and formatting
+- **[Oxlint and Oxfmt](https://oxc.rs/)** - Linting and formatting
 
 ## Development
 
