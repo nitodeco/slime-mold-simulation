@@ -1,5 +1,6 @@
 import { Heart } from "lucide-solid";
 import { createSignal, onCleanup, onMount } from "solid-js";
+
 import { loadFavorites, type SimulationSettings } from "../../utils/storage";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";

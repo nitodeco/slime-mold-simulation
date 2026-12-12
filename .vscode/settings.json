@@ -1,7 +1,5 @@
 {
-	"prettier.enable": false,
-	"eslint.enable": false,
-	"editor.defaultFormatter": "biomejs.biome",
+	"editor.defaultFormatter": "oxc.oxc-vscode",
 	"editor.formatOnSave": true,
-	"biome.enabled": true
+	"prettier.enable": false
 }

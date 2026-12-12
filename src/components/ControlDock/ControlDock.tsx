@@ -1,4 +1,5 @@
 import { createEffect, createSignal, onMount } from "solid-js";
+
 import type {
 	SlimeConfig,
 	SpawnPattern,

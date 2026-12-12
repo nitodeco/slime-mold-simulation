@@ -1,5 +1,6 @@
 import { Camera } from "lucide-solid";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
+
 import { Button } from "../Button";
 
 export interface ResolutionPreset {
