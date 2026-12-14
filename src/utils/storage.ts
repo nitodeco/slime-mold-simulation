@@ -96,6 +96,19 @@ function isValidSpawnPattern(value: unknown): value is SpawnPattern {
 	);
 }
 
+function isInRange(
+	value: unknown,
+	minimum: number,
+	maximum: number,
+): value is number {
+	return (
+		typeof value === "number" &&
+		Number.isFinite(value) &&
+		value >= minimum &&
+		value <= maximum
+	);
+}
+
 function isValidSpeciesConfig(value: unknown): value is SpeciesConfig {
 	if (typeof value !== "object" || value === null) {
 		return false;
@@ -104,13 +117,13 @@ function isValidSpeciesConfig(value: unknown): value is SpeciesConfig {
 	const config = value as Record<string, unknown>;
 
 	return (
-		typeof config.sensorAngle === "number" &&
-		typeof config.turnAngle === "number" &&
-		typeof config.sensorDist === "number" &&
-		typeof config.agentSpeed === "number" &&
-		typeof config.depositAmount === "number" &&
+		isInRange(config.sensorAngle, 0, Math.PI) &&
+		isInRange(config.turnAngle, 0, Math.PI) &&
+		isInRange(config.sensorDist, 1, 64) &&
+		isInRange(config.agentSpeed, 0.1, 5) &&
+		isInRange(config.depositAmount, 1, 255) &&
 		isValidColorPresetName(config.colorPreset) &&
-		typeof config.agentCount === "number"
+		isInRange(config.agentCount, 0, 100)
 	);
 }
 
@@ -122,9 +135,9 @@ function isValidSlimeConfig(value: unknown): value is SlimeConfig {
 	const config = value as Record<string, unknown>;
 
 	if (
-		typeof config.decayRate !== "number" ||
-		typeof config.diffuseWeight !== "number" ||
-		typeof config.agentCount !== "number"
+		!isInRange(config.decayRate, 0.1, 20) ||
+		!isInRange(config.diffuseWeight, 0, 1) ||
+		!isInRange(config.agentCount, 0.5, 20)
 	) {
 		return false;
 	}
@@ -163,9 +176,7 @@ function isValidSlimeConfig(value: unknown): value is SlimeConfig {
 		if (
 			!Array.isArray(interaction) ||
 			interaction.length !== 3 ||
-			typeof interaction[0] !== "number" ||
-			typeof interaction[1] !== "number" ||
-			typeof interaction[2] !== "number"
+			!interaction.every((value) => isInRange(value, -1, 1))
 		) {
 			return false;
 		}
@@ -184,7 +195,7 @@ function isValidSimulationSettings(
 	const settings = value as Record<string, unknown>;
 
 	return (
-		typeof settings.speed === "number" &&
+		isInRange(settings.speed, 0, 100) &&
 		isValidSlimeConfig(settings.slimeConfig)
 	);
 }
@@ -557,14 +568,18 @@ function decodeDeltaSettings(
 	let offset = 2;
 
 	for (let fieldIdx = 0; fieldIdx < numFields; fieldIdx++) {
-		if (offset >= length) break;
+		if (offset >= length) {
+			return null;
+		}
 
 		const fieldId = view.getUint8(offset);
 		offset++;
 
 		const size = getFieldSize(fieldId);
 
-		if (offset + size > length) break;
+		if (offset + size > length) {
+			return null;
+		}
 
 		let value: number;
 

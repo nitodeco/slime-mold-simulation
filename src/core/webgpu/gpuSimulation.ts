@@ -479,8 +479,11 @@ function destroy(state: GPUSimulationState): void {
 	state.agentBuffers.positionsX.destroy();
 	state.agentBuffers.positionsY.destroy();
 	state.agentBuffers.angles.destroy();
+	state.agentBuffers.species.destroy();
+	state.canvasContext?.unconfigure();
 	state.configUniform.buffer.destroy();
 	state.renderUniform.buffer.destroy();
+	state.context.device.destroy();
 }
 
 function configureCanvas(
@@ -552,64 +555,66 @@ async function exportScreenshot(
 		label: "Export Staging Buffer",
 	});
 
-	const gridBuffer = state.currentSourceIsA
-		? state.gridBuffers.bufferA
-		: state.gridBuffers.bufferB;
+	try {
+		const gridBuffer = state.currentSourceIsA
+			? state.gridBuffers.bufferA
+			: state.gridBuffers.bufferB;
 
-	const commandEncoder = device.createCommandEncoder();
+		const commandEncoder = device.createCommandEncoder();
 
-	const exportBindGroup = device.createBindGroup({
-		layout: exportPipeline.pipeline.getBindGroupLayout(0),
-		entries: [
-			{ binding: 0, resource: { buffer: gridBuffer } },
-			{ binding: 1, resource: { buffer: exportRenderUniform.buffer } },
-		],
-	});
+		const exportBindGroup = device.createBindGroup({
+			layout: exportPipeline.pipeline.getBindGroupLayout(0),
+			entries: [
+				{ binding: 0, resource: { buffer: gridBuffer } },
+				{ binding: 1, resource: { buffer: exportRenderUniform.buffer } },
+			],
+		});
 
-	const textureView = offscreenTexture.createView();
+		const textureView = offscreenTexture.createView();
 
-	const renderPass = commandEncoder.beginRenderPass({
-		colorAttachments: [
-			{
-				view: textureView,
-				clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
-				loadOp: "clear",
-				storeOp: "store",
-			},
-		],
-	});
+		const renderPass = commandEncoder.beginRenderPass({
+			colorAttachments: [
+				{
+					view: textureView,
+					clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
+					loadOp: "clear",
+					storeOp: "store",
+				},
+			],
+		});
 
-	renderPass.setPipeline(exportPipeline.pipeline);
-	renderPass.setBindGroup(0, exportBindGroup);
-	renderPass.draw(3);
-	renderPass.end();
+		renderPass.setPipeline(exportPipeline.pipeline);
+		renderPass.setBindGroup(0, exportBindGroup);
+		renderPass.draw(3);
+		renderPass.end();
 
-	commandEncoder.copyTextureToBuffer(
-		{ texture: offscreenTexture },
-		{ buffer: stagingBuffer, bytesPerRow },
-		{ width: targetWidth, height: targetHeight },
-	);
-
-	device.queue.submit([commandEncoder.finish()]);
-
-	await stagingBuffer.mapAsync(GPUMapMode.READ);
-	const mappedRange = stagingBuffer.getMappedRange();
-	const rawData = new Uint8Array(mappedRange);
-
-	const pixelData = new Uint8Array(targetWidth * targetHeight * 4);
-	for (let row = 0; row < targetHeight; row++) {
-		const srcOffset = row * bytesPerRow;
-		const dstOffset = row * targetWidth * 4;
-		pixelData.set(
-			rawData.subarray(srcOffset, srcOffset + targetWidth * 4),
-			dstOffset,
+		commandEncoder.copyTextureToBuffer(
+			{ texture: offscreenTexture },
+			{ buffer: stagingBuffer, bytesPerRow },
+			{ width: targetWidth, height: targetHeight },
 		);
+
+		device.queue.submit([commandEncoder.finish()]);
+
+		await stagingBuffer.mapAsync(GPUMapMode.READ);
+		const mappedRange = stagingBuffer.getMappedRange();
+		const rawData = new Uint8Array(mappedRange);
+
+		const pixelData = new Uint8Array(targetWidth * targetHeight * 4);
+		for (let row = 0; row < targetHeight; row++) {
+			const srcOffset = row * bytesPerRow;
+			const dstOffset = row * targetWidth * 4;
+			pixelData.set(
+				rawData.subarray(srcOffset, srcOffset + targetWidth * 4),
+				dstOffset,
+			);
+		}
+
+		return pixelData;
+	} finally {
+		stagingBuffer.unmap();
+		stagingBuffer.destroy();
+		offscreenTexture.destroy();
+		exportRenderUniform.buffer.destroy();
 	}
-
-	stagingBuffer.unmap();
-	stagingBuffer.destroy();
-	offscreenTexture.destroy();
-	exportRenderUniform.buffer.destroy();
-
-	return pixelData;
 }

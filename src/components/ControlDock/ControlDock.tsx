@@ -56,14 +56,18 @@ export const ControlDock = (props: Props) => {
 	const [collapsed, setCollapsed] = createSignal(true);
 
 	onMount(() => {
-		const stored = localStorage.getItem(STORAGE_KEY);
-		if (stored !== null) {
-			setCollapsed(stored === "true");
-		}
+		try {
+			const stored = localStorage.getItem(STORAGE_KEY);
+			if (stored !== null) {
+				setCollapsed(stored === "true");
+			}
+		} catch {}
 	});
 
 	createEffect(() => {
-		localStorage.setItem(STORAGE_KEY, String(collapsed()));
+		try {
+			localStorage.setItem(STORAGE_KEY, String(collapsed()));
+		} catch {}
 	});
 
 	function handleToggle() {

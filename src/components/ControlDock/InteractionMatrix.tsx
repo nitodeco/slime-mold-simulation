@@ -128,14 +128,25 @@ export const InteractionMatrix = (props: InteractionMatrixProps) => {
 													min="-1"
 													max="1"
 													step="0.1"
-													value={props.config.interactions[row][col]}
-													onInput={(e) =>
-														props.onChange(
-															row,
-															col,
-															Number.parseFloat(e.currentTarget.value),
-														)
-													}
+													value={Number(
+														props.config.interactions[row][col].toFixed(2),
+													)}
+													onInput={(event) => {
+														const { valueAsNumber } = event.currentTarget;
+														if (
+															Number.isFinite(valueAsNumber) &&
+															Math.abs(valueAsNumber) <= 1
+														) {
+															props.onChange(row, col, valueAsNumber);
+														}
+													}}
+													onBlur={(event) => {
+														event.currentTarget.value = String(
+															Number(
+																props.config.interactions[row][col].toFixed(2),
+															),
+														);
+													}}
 													class="glass-input w-full text-center text-xs p-1.5 rounded-xl outline-none appearance-none cursor-pointer"
 													style={{
 														"border-color":

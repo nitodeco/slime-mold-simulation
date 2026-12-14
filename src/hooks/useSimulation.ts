@@ -47,6 +47,15 @@ const SCALE_UP_FPS_THRESHOLD = 75;
 const SCALE_DOWN_CONSECUTIVE_CHECKS = 3;
 const SCALE_UP_CONSECUTIVE_CHECKS = 5;
 
+function stopTracks(stream: MediaStream) {
+	for (const track of stream.getTracks()) {
+		track.stop();
+	}
+}
+
+const SAVE_DELAY_IN_MS = 300;
+const MIN_RECOVERY_INTERVAL_IN_MS = 5_000;
+
 export function useSimulation() {
 	function loadSettingsFromQuery(): SimulationSettings | null {
 		if (typeof window === "undefined") {
@@ -103,8 +112,12 @@ export function useSimulation() {
 	let gpuSimulation: GPUSimulation | null = null;
 	let canvasRef: HTMLCanvasElement | null = null;
 	let mediaRecorder: MediaRecorder | null = null;
-	let recordedChunks: Blob[] = [];
-	let gpuInitialized = false;
+	const lifecycle = {
+		isDisposed: false,
+		isStarting: false,
+		lastRecoveryInMs: -Infinity,
+	};
+	const persistence: { timer?: number } = {};
 	let lastFrameTime = 0;
 	let shiftInterpolationIntervalId: number | null = null;
 	let shiftTargetUpdateIntervalId: number | null = null;
@@ -150,9 +163,10 @@ export function useSimulation() {
 	function tick() {
 		const startTime = performance.now();
 
-		if (gpuSimulation) {
-			gpuSimulation.tick();
+		if (!gpuSimulation) {
+			return;
 		}
+		gpuSimulation.tick();
 
 		internalStepCount++;
 		const endTime = performance.now();
@@ -168,8 +182,10 @@ export function useSimulation() {
 			engine.stop();
 			setRunning(false);
 		} else {
-			engine.start();
-			setRunning(true);
+			if (gpuAvailable()) {
+				engine.start();
+			}
+			setRunning(gpuAvailable() || gpuInitializing());
 		}
 	}
 
@@ -568,39 +584,83 @@ export function useSimulation() {
 	}
 
 	async function initGPU() {
-		if (gpuInitialized || !canvasRef) {
+		if (
+			lifecycle.isDisposed ||
+			lifecycle.isStarting ||
+			gpuSimulation ||
+			!canvasRef
+		) {
 			return;
 		}
-
-		gpuInitialized = true;
-
+		lifecycle.isStarting = true;
+		setGpuInitializing(true);
 		const context = await initWebGPU();
-		if (context) {
-			setLimits(context.device.limits);
-			const dims = gridDimensions();
-			gpuSimulation = createGPUSimulation(
+		try {
+			if (lifecycle.isDisposed) {
+				context?.device.destroy();
+				return;
+			}
+			if (!context) {
+				throw new Error("No WebGPU device available");
+			}
+			const { device } = context;
+			setLimits(device.limits);
+			const { cols, rows } = gridDimensions();
+			const simulation = createGPUSimulation(
 				context,
-				dims.cols,
-				dims.rows,
+				cols,
+				rows,
 				agentCount(),
 				slimeConfig(),
 			);
-			const canvasConfigured = gpuSimulation.configureCanvas(canvasRef);
-
-			if (canvasConfigured) {
-				setGpuAvailable(true);
-				setWebGPUSupported(true);
-				setGpuInitializing(false);
-			} else {
-				gpuSimulation.destroy();
+			gpuSimulation = simulation;
+			if (!simulation.configureCanvas(canvasRef)) {
+				throw new Error("Canvas configuration failed");
+			}
+			setGpuAvailable(true);
+			setWebGPUSupported(true);
+			if (running()) {
+				engine?.start();
+			}
+			void device.lost.then((info) => {
+				if (lifecycle.isDisposed || simulation !== gpuSimulation) {
+					return;
+				}
+				engine?.stop();
+				stopRecording();
+				setGpuAvailable(false);
+				simulation.destroy();
 				gpuSimulation = null;
-
-				setWebGPUSupported(false);
+				internalStepCount = 0;
+				setStepCount(0);
+				if (
+					info.reason === "destroyed" ||
+					performance.now() - lifecycle.lastRecoveryInMs <
+						MIN_RECOVERY_INTERVAL_IN_MS
+				) {
+					setRunning(false);
+					setWebGPUSupported(false);
+					return;
+				}
+				lifecycle.lastRecoveryInMs = performance.now();
+				void initGPU();
+			});
+		} catch (error) {
+			console.error("Failed to initialize WebGPU", error);
+			if (gpuSimulation) {
+				gpuSimulation.destroy();
+			} else {
+				context?.device.destroy();
+			}
+			gpuSimulation = null;
+			setGpuAvailable(false);
+			setWebGPUSupported(false);
+			setRunning(false);
+		} finally {
+			lifecycle.isStarting = false;
+			if (!lifecycle.isDisposed) {
 				setGpuInitializing(false);
 			}
-		} else {
-			setWebGPUSupported(false);
-			setGpuInitializing(false);
 		}
 	}
 
@@ -661,76 +721,78 @@ export function useSimulation() {
 
 	function setCanvasRef(canvas: HTMLCanvasElement) {
 		canvasRef = canvas;
-		initGPU().catch((error) => {
-			console.error("Failed to initialize WebGPU:", error);
-			setWebGPUSupported(false);
-			setGpuInitializing(false);
-		});
+		void initGPU();
+	}
+
+	function stopRecording() {
+		if (mediaRecorder && mediaRecorder.state !== "inactive") {
+			mediaRecorder.stop();
+		}
 	}
 
 	function handleToggleRecording() {
-		if (isRecording()) {
-			if (mediaRecorder && mediaRecorder.state !== "inactive") {
-				mediaRecorder.stop();
+		if (mediaRecorder) {
+			stopRecording();
+			return;
+		}
+		if (!canvasRef || !gpuAvailable()) {
+			return;
+		}
+		const capture: { stream?: MediaStream } = {};
+		try {
+			const codecOptions = [
+				{ mimeType: "video/webm; codecs=vp9", videoBitsPerSecond: 8_000_000 },
+				{ mimeType: "video/webm; codecs=vp8", videoBitsPerSecond: 5_000_000 },
+				{ mimeType: "video/webm", videoBitsPerSecond: 3_000_000 },
+				{ mimeType: "video/mp4", videoBitsPerSecond: 5_000_000 },
+			];
+			const maybeCodec = codecOptions.find((option) =>
+				MediaRecorder.isTypeSupported(option.mimeType),
+			);
+			if (!maybeCodec) {
+				throw new Error("No supported recording codec");
 			}
-		} else {
-			if (!canvasRef) {
-				return;
-			}
-
-			try {
-				const actualFps = Math.min(60, fps() || 60);
-				const stream = canvasRef.captureStream(actualFps);
-
-				const codecOptions = [
-					{ mimeType: "video/webm; codecs=vp9", bitrate: 8_000_000 },
-					{ mimeType: "video/webm; codecs=vp8", bitrate: 5_000_000 },
-					{ mimeType: "video/webm", bitrate: 3_000_000 },
-				];
-
-				let selectedCodec = codecOptions[codecOptions.length - 1];
-
-				for (const codec of codecOptions) {
-					if (MediaRecorder.isTypeSupported(codec.mimeType)) {
-						selectedCodec = codec;
-
-						break;
-					}
+			const stream = canvasRef.captureStream(Math.min(60, fps() || 60));
+			capture.stream = stream;
+			const recorder = new MediaRecorder(stream, maybeCodec);
+			const chunks: Blob[] = [];
+			recorder.ondataavailable = (event) => {
+				if (event.data.size > 0) {
+					chunks.push(event.data);
 				}
-
-				mediaRecorder = new MediaRecorder(stream, {
-					mimeType: selectedCodec.mimeType,
-					videoBitsPerSecond: selectedCodec.bitrate,
-					audioBitsPerSecond: 0,
-				});
-
-				recordedChunks = [];
-
-				mediaRecorder.ondataavailable = (event) => {
-					if (event.data.size > 0) {
-						recordedChunks.push(event.data);
-					}
-				};
-
-				mediaRecorder.onstop = () => {
-					const blob = new Blob(recordedChunks, {
-						type: selectedCodec.mimeType,
-					});
-					const url = URL.createObjectURL(blob);
-					const link = document.createElement("a");
-					link.href = url;
-					link.download = `slime-simulation-${Date.now()}.webm`;
-					link.click();
-					URL.revokeObjectURL(url);
-					setIsRecording(false);
-				};
-
-				mediaRecorder.start(1000);
-				setIsRecording(true);
-			} catch (err) {
-				console.error("Error starting recording:", err);
+			};
+			recorder.onerror = () => {
+				stopTracks(stream);
+			};
+			recorder.onstop = () => {
+				stopTracks(stream);
+				if (lifecycle.isDisposed) {
+					return;
+				}
+				mediaRecorder = null;
 				setIsRecording(false);
+				if (chunks.length === 0) {
+					return;
+				}
+				const url = URL.createObjectURL(
+					new Blob(chunks, { type: maybeCodec.mimeType }),
+				);
+				const link = document.createElement("a");
+				link.href = url;
+				const extension = maybeCodec.mimeType === "video/mp4" ? "mp4" : "webm";
+				link.download = `slime-simulation-${Date.now()}.${extension}`;
+				link.click();
+				URL.revokeObjectURL(url);
+			};
+			recorder.start(1_000);
+			mediaRecorder = recorder;
+			setIsRecording(true);
+		} catch (error) {
+			if (capture.stream) {
+				stopTracks(capture.stream);
 			}
+			console.error("Error starting recording", error);
+			setIsRecording(false);
 		}
 	}
 
@@ -829,18 +891,23 @@ export function useSimulation() {
 		}
 	}
 
-	createEffect(() => {
-		const currentSpeed = speed();
-		const currentSlimeConfig = slimeConfig();
+	function flushSettings() {
+		if (persistence.timer === undefined) {
+			return;
+		}
+		window.clearTimeout(persistence.timer);
+		delete persistence.timer;
+		saveSimulationSettings({ speed: speed(), slimeConfig: slimeConfig() });
+	}
 
+	createEffect(() => {
+		speed();
+		slimeConfig();
 		if (isInitialLoad) {
 			return;
 		}
-
-		saveSimulationSettings({
-			speed: currentSpeed,
-			slimeConfig: currentSlimeConfig,
-		});
+		window.clearTimeout(persistence.timer);
+		persistence.timer = window.setTimeout(flushSettings, SAVE_DELAY_IN_MS);
 	});
 
 	createEffect(() => {
@@ -894,6 +961,7 @@ export function useSimulation() {
 
 	onMount(() => {
 		isInitialLoad = false;
+		window.addEventListener("pagehide", flushSettings);
 
 		engine = createEngine(tick, () => gpuSimulation?.render());
 		engine.setSpeed(speedToInterval(speed()));
@@ -924,6 +992,13 @@ export function useSimulation() {
 		}, 500);
 
 		onCleanup(() => {
+			lifecycle.isDisposed = true;
+			window.removeEventListener("pagehide", flushSettings);
+			flushSettings();
+			stopRecording();
+			if (mediaRecorder) {
+				stopTracks(mediaRecorder.stream);
+			}
 			window.removeEventListener("resize", handleResize);
 			window.clearTimeout(resizeTimer.id);
 			engine?.stop();

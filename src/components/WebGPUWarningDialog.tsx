@@ -14,9 +14,8 @@ export const WebGPUWarningDialog = () => {
 			<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
 				<div class="glass-popover p-6 max-w-sm mx-4 rounded-2xl">
 					<p class="text-gray-300 mb-5 text-sm leading-relaxed">
-						Your device or browser does not support WebGPU. This simulation
-						requires WebGPU to run. Please try using a browser that supports
-						WebGPU, such as Chrome 113+, Edge 113+, or Safari 18+.
+						The simulation could not start WebGPU. Reload the page to retry, or
+						use a browser and device with WebGPU enabled.
 					</p>
 					<div class="flex justify-end">
 						<Button onClick={handleDismiss}>OK</Button>

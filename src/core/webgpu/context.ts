@@ -25,13 +25,6 @@ export async function initWebGPU(): Promise<WebGPUContext | null> {
 
 		const device = await adapter.requestDevice();
 
-		void device.lost.then((info) => {
-			console.error(`WebGPU device was lost: ${info.message}`);
-			if (info.reason !== "destroyed") {
-				console.warn("Attempting to recover WebGPU device...");
-			}
-		});
-
 		return { device, adapter };
 	} catch (error) {
 		console.warn("Failed to initialize WebGPU:", error);
