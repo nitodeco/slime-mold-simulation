@@ -5,7 +5,6 @@ export const RESOLUTION_SCALE_STEP = 0.05;
 const GRID_BYTES_PER_CELL = 16;
 const GRID_BUFFER_BUDGET_IN_BYTES = 64 * 1_024 * 1_024;
 const MIN_GRID_SIZE = 16;
-const ROW_ALIGNMENT_IN_CELLS = 256 / GRID_BYTES_PER_CELL;
 
 export interface GridDimensions {
 	cols: number;
@@ -35,11 +34,7 @@ export function getGridDimensions(
 		maxDimension / viewportHeight,
 		Math.sqrt(maxBytes / GRID_BYTES_PER_CELL / viewportWidth / viewportHeight),
 	);
-	const cols = Math.max(
-		MIN_GRID_SIZE,
-		Math.floor((viewportWidth * fit * scale) / ROW_ALIGNMENT_IN_CELLS) *
-			ROW_ALIGNMENT_IN_CELLS,
-	);
+	const cols = Math.max(MIN_GRID_SIZE, Math.floor(viewportWidth * fit * scale));
 	const rows = Math.max(
 		MIN_GRID_SIZE,
 		Math.floor(viewportHeight * fit * scale),

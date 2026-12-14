@@ -151,7 +151,7 @@ export function useSimulation() {
 		const startTime = performance.now();
 
 		if (gpuSimulation) {
-			gpuSimulation.tickAndRender();
+			gpuSimulation.tick();
 		}
 
 		internalStepCount++;
@@ -246,6 +246,9 @@ export function useSimulation() {
 		if (gpuSimulation) {
 			gpuSimulation.setConfig(newConfig);
 
+			if (!running() && speciesKey === "colorPreset") {
+				gpuSimulation.render();
+			}
 			if (requiresReinit) {
 				internalStepCount = 0;
 				setStepCount(0);
@@ -892,7 +895,7 @@ export function useSimulation() {
 	onMount(() => {
 		isInitialLoad = false;
 
-		engine = createEngine(tick);
+		engine = createEngine(tick, () => gpuSimulation?.render());
 		engine.setSpeed(speedToInterval(speed()));
 
 		const resizeTimer: { id?: number } = {};

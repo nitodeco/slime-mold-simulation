@@ -6,7 +6,7 @@ export interface Engine {
 	getFps: () => number;
 }
 
-export function createEngine(tick: () => void): Engine {
+export function createEngine(tick: () => void, render: () => void): Engine {
 	let running = false;
 	let lastTime = 0;
 	let accumulator = 0;
@@ -44,6 +44,10 @@ export function createEngine(tick: () => void): Engine {
 			tick();
 			accumulator -= targetInterval;
 			ticksThisFrame++;
+		}
+
+		if (ticksThisFrame > 0) {
+			render();
 		}
 
 		if (accumulator > targetInterval * MAX_TICKS_PER_FRAME) {

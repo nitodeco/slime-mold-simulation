@@ -6,10 +6,6 @@ export interface GridBuffers {
 	bufferB: GPUBuffer;
 	width: number;
 	height: number;
-	textureA: GPUTexture;
-	textureB: GPUTexture;
-	textureViewA: GPUTextureView;
-	textureViewB: GPUTextureView;
 }
 
 export interface AgentBuffers {
@@ -50,38 +46,17 @@ export function createGridBuffers(
 		label: "Grid Buffer B",
 	});
 
-	const textureDescriptor: GPUTextureDescriptor = {
-		size: { width, height },
-		format: "rgba32uint",
-		usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-		label: "Grid Texture",
-	};
-
-	const textureA = device.createTexture(textureDescriptor);
-	const textureB = device.createTexture(textureDescriptor);
-
-	const textureViewA = textureA.createView();
-	const textureViewB = textureB.createView();
-
-	return {
-		bufferA,
-		bufferB,
-		width,
-		height,
-		textureA,
-		textureB,
-		textureViewA,
-		textureViewB,
-	};
+	return { bufferA, bufferB, width, height };
 }
 
 export function clearGridBuffers(
 	device: GPUDevice,
 	gridBuffers: GridBuffers,
 ): void {
-	const zeroData = new Uint32Array(gridBuffers.width * gridBuffers.height * 4);
-	device.queue.writeBuffer(gridBuffers.bufferA, 0, zeroData);
-	device.queue.writeBuffer(gridBuffers.bufferB, 0, zeroData);
+	const encoder = device.createCommandEncoder();
+	encoder.clearBuffer(gridBuffers.bufferA);
+	encoder.clearBuffer(gridBuffers.bufferB);
+	device.queue.submit([encoder.finish()]);
 }
 
 export function allocateAgentBuffers(
@@ -335,19 +310,4 @@ export function updateRenderUniform(
 	}
 
 	device.queue.writeBuffer(renderUniform.buffer, 0, data);
-}
-
-export function destroyBuffers(
-	gridBuffers: GridBuffers,
-	agentBuffers: AgentBuffers,
-	configUniform: ConfigUniform,
-): void {
-	gridBuffers.bufferA.destroy();
-	gridBuffers.bufferB.destroy();
-	gridBuffers.textureA.destroy();
-	gridBuffers.textureB.destroy();
-	agentBuffers.positionsX.destroy();
-	agentBuffers.positionsY.destroy();
-	agentBuffers.angles.destroy();
-	configUniform.buffer.destroy();
 }

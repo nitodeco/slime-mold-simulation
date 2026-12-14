@@ -23,7 +23,7 @@ import {
 } from "./pipelines";
 
 export interface GPUSimulation {
-	tickAndRender(): void;
+	tick(): void;
 	render(): void;
 	setConfig(config: SlimeConfig): void;
 	clear(): void;
@@ -61,60 +61,24 @@ interface GPUSimulationState {
 	currentSourceIsA: boolean;
 	currentConfig: SlimeConfig;
 	configDirty: boolean;
-	cachedSpeciesColors: Array<{
-		low: [number, number, number];
-		mid: [number, number, number];
-		high: [number, number, number];
-	}>;
-	gridTextureBytesPerRow: number;
+	renderDirty: boolean;
 }
-
 const frameSeedArray = new Float32Array(1);
-const emptyColor: [number, number, number] = [-1, -1, -1];
 
-function colorsMatch(
-	first: [number, number, number],
-	second: [number, number, number],
-): boolean {
-	return (
-		first[0] === second[0] && first[1] === second[1] && first[2] === second[2]
-	);
-}
-
-function updateRenderColors(
-	state: GPUSimulationState,
-	device: GPUDevice,
-	renderUniform: ConfigUniform,
-): void {
-	const currentColors = state.currentConfig.species.map((s) =>
-		getColorPresetFloats(s.colorPreset),
-	);
-
-	let needsUpdate = false;
-	for (let i = 0; i < currentColors.length; i++) {
-		if (
-			!colorsMatch(currentColors[i].low, state.cachedSpeciesColors[i].low) ||
-			!colorsMatch(currentColors[i].mid, state.cachedSpeciesColors[i].mid) ||
-			!colorsMatch(currentColors[i].high, state.cachedSpeciesColors[i].high)
-		) {
-			needsUpdate = true;
-			break;
-		}
-	}
-
-	if (!needsUpdate) {
+function updateRenderColors(state: GPUSimulationState): void {
+	if (!state.renderDirty) {
 		return;
 	}
-
 	updateRenderUniform(
-		device,
-		renderUniform,
+		state.context.device,
+		state.renderUniform,
 		state.width,
 		state.height,
-		currentColors,
+		state.currentConfig.species.map((species) =>
+			getColorPresetFloats(species.colorPreset),
+		),
 	);
-
-	state.cachedSpeciesColors = currentColors;
+	state.renderDirty = false;
 }
 
 function createCachedBindGroups(
@@ -173,7 +137,7 @@ function createCachedBindGroups(
 	const renderA = device.createBindGroup({
 		layout: renderPipeline.pipeline.getBindGroupLayout(0),
 		entries: [
-			{ binding: 0, resource: gridBuffers.textureViewA },
+			{ binding: 0, resource: { buffer: gridBuffers.bufferA } },
 			{ binding: 1, resource: { buffer: renderUniform.buffer } },
 		],
 	});
@@ -181,7 +145,7 @@ function createCachedBindGroups(
 	const renderB = device.createBindGroup({
 		layout: renderPipeline.pipeline.getBindGroupLayout(0),
 		entries: [
-			{ binding: 0, resource: gridBuffers.textureViewB },
+			{ binding: 0, resource: { buffer: gridBuffers.bufferB } },
 			{ binding: 1, resource: { buffer: renderUniform.buffer } },
 		],
 	});
@@ -194,28 +158,6 @@ function createCachedBindGroups(
 		renderA,
 		renderB,
 	};
-}
-
-function copyGridBufferToTexture(
-	state: GPUSimulationState,
-	commandEncoder: GPUCommandEncoder,
-	useBufferA: boolean,
-): void {
-	const sourceBuffer = useBufferA
-		? state.gridBuffers.bufferA
-		: state.gridBuffers.bufferB;
-	const destinationTexture = useBufferA
-		? state.gridBuffers.textureA
-		: state.gridBuffers.textureB;
-
-	commandEncoder.copyBufferToTexture(
-		{
-			buffer: sourceBuffer,
-			bytesPerRow: state.width * 16,
-		},
-		{ texture: destinationTexture },
-		{ width: state.width, height: state.height },
-	);
 }
 
 export function createGPUSimulation(
@@ -268,16 +210,11 @@ export function createGPUSimulation(
 		currentSourceIsA: true,
 		currentConfig: initialConfig,
 		configDirty: true,
-		cachedSpeciesColors: [
-			{ low: emptyColor, mid: emptyColor, high: emptyColor },
-			{ low: emptyColor, mid: emptyColor, high: emptyColor },
-			{ low: emptyColor, mid: emptyColor, high: emptyColor },
-		],
-		gridTextureBytesPerRow: width * 16, // RGBA32Uint = 16 bytes per pixel
+		renderDirty: true,
 	};
 
 	return {
-		tickAndRender: () => tickAndRender(state),
+		tick: () => tick(state),
 		render: () => render(state),
 		setConfig: (config: SlimeConfig) => setConfig(state, config),
 		clear: () => clear(state),
@@ -294,7 +231,7 @@ export function createGPUSimulation(
 	};
 }
 
-function tickAndRender(state: GPUSimulationState): void {
+function tick(state: GPUSimulationState): void {
 	const { device } = state.context;
 
 	if (state.configDirty) {
@@ -316,8 +253,6 @@ function tickAndRender(state: GPUSimulationState): void {
 			frameSeedArray,
 		);
 	}
-
-	updateRenderColors(state, device, state.renderUniform);
 
 	const commandEncoder = device.createCommandEncoder();
 
@@ -346,32 +281,6 @@ function tickAndRender(state: GPUSimulationState): void {
 	);
 	agentMoveDepositPass.end();
 
-	if (state.canvasContext) {
-		copyGridBufferToTexture(state, commandEncoder, !state.currentSourceIsA);
-
-		const renderBindGroup = state.currentSourceIsA
-			? state.cachedBindGroups.renderB
-			: state.cachedBindGroups.renderA;
-
-		const textureView = state.canvasContext.getCurrentTexture().createView();
-
-		const renderPass = commandEncoder.beginRenderPass({
-			colorAttachments: [
-				{
-					view: textureView,
-					clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
-					loadOp: "clear",
-					storeOp: "store",
-				},
-			],
-		});
-
-		renderPass.setPipeline(state.renderPipeline.pipeline);
-		renderPass.setBindGroup(0, renderBindGroup);
-		renderPass.draw(3);
-		renderPass.end();
-	}
-
 	device.queue.submit([commandEncoder.finish()]);
 
 	state.currentSourceIsA = !state.currentSourceIsA;
@@ -381,13 +290,11 @@ function tickAndRender(state: GPUSimulationState): void {
 function render(state: GPUSimulationState): void {
 	const { device } = state.context;
 
-	updateRenderColors(state, device, state.renderUniform);
+	updateRenderColors(state);
 
 	const commandEncoder = device.createCommandEncoder();
 
 	if (state.canvasContext) {
-		copyGridBufferToTexture(state, commandEncoder, state.currentSourceIsA);
-
 		const renderBindGroup = state.currentSourceIsA
 			? state.cachedBindGroups.renderA
 			: state.cachedBindGroups.renderB;
@@ -415,6 +322,11 @@ function render(state: GPUSimulationState): void {
 }
 
 function setConfig(state: GPUSimulationState, config: SlimeConfig): void {
+	state.renderDirty ||= config.species.some(
+		(species, index) =>
+			species.colorPreset !==
+			state.currentConfig.species.at(index)?.colorPreset,
+	);
 	state.currentConfig = config;
 	state.configDirty = true;
 }
@@ -533,8 +445,7 @@ function resize(
 	uniform.destroy();
 	state.gridBuffers.bufferA.destroy();
 	state.gridBuffers.bufferB.destroy();
-	state.gridBuffers.textureA.destroy();
-	state.gridBuffers.textureB.destroy();
+
 	state.agentBuffers.positionsX.destroy();
 	state.agentBuffers.positionsY.destroy();
 	state.agentBuffers.angles.destroy();
@@ -542,7 +453,6 @@ function resize(
 
 	state.width = newWidth;
 	state.height = newHeight;
-	state.gridTextureBytesPerRow = newWidth * 16;
 
 	state.gridBuffers = nextGrid;
 	state.agentBuffers = nextAgents;
@@ -557,12 +467,7 @@ function resize(
 		state.renderPipeline,
 	);
 
-	state.cachedSpeciesColors = [
-		{ low: emptyColor, mid: emptyColor, high: emptyColor },
-		{ low: emptyColor, mid: emptyColor, high: emptyColor },
-		{ low: emptyColor, mid: emptyColor, high: emptyColor },
-	];
-
+	state.renderDirty = true;
 	state.currentSourceIsA = true;
 	state.configDirty = true;
 }
@@ -570,8 +475,7 @@ function resize(
 function destroy(state: GPUSimulationState): void {
 	state.gridBuffers.bufferA.destroy();
 	state.gridBuffers.bufferB.destroy();
-	state.gridBuffers.textureA.destroy();
-	state.gridBuffers.textureB.destroy();
+
 	state.agentBuffers.positionsX.destroy();
 	state.agentBuffers.positionsY.destroy();
 	state.agentBuffers.angles.destroy();
@@ -648,18 +552,16 @@ async function exportScreenshot(
 		label: "Export Staging Buffer",
 	});
 
-	const currentTextureView = state.currentSourceIsA
-		? state.gridBuffers.textureViewA
-		: state.gridBuffers.textureViewB;
+	const gridBuffer = state.currentSourceIsA
+		? state.gridBuffers.bufferA
+		: state.gridBuffers.bufferB;
 
 	const commandEncoder = device.createCommandEncoder();
-
-	copyGridBufferToTexture(state, commandEncoder, state.currentSourceIsA);
 
 	const exportBindGroup = device.createBindGroup({
 		layout: exportPipeline.pipeline.getBindGroupLayout(0),
 		entries: [
-			{ binding: 0, resource: currentTextureView },
+			{ binding: 0, resource: { buffer: gridBuffer } },
 			{ binding: 1, resource: { buffer: exportRenderUniform.buffer } },
 		],
 	});

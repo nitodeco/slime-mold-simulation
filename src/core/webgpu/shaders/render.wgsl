@@ -18,7 +18,7 @@ struct VertexOutput {
 
 const SCALE: f32 = 1000.0;
 
-@group(0) @binding(0) var gridTexture: texture_2d<u32>;
+@group(0) @binding(0) var<storage, read> grid: array<vec4u>;
 @group(0) @binding(1) var<uniform> config: RenderConfig;
 
 @vertex
@@ -65,7 +65,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
 
   let pixelX = u32(min(uv.x * config.size.x, config.size.x - 1.0));
   let pixelY = u32(min(uv.y * config.size.y, config.size.y - 1.0));
-  let texel = textureLoad(gridTexture, vec2u(pixelX, pixelY), 0);
+  let texel = grid[pixelY * u32(config.size.x) + pixelX];
   
   let val1 = f32(texel.r) / SCALE;
   let val2 = f32(texel.g) / SCALE;
