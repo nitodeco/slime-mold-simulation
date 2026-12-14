@@ -170,7 +170,7 @@ export const SpeciesControl = (props: SpeciesControlProps) => {
 
 				<SliderControl
 					label="Sensor Dist"
-					displayValue={`${props.config.sensorDist}px`}
+					displayValue={`${Number(props.config.sensorDist.toFixed(2))}px`}
 					value={props.config.sensorDist}
 					min={1}
 					max={64}
@@ -181,7 +181,7 @@ export const SpeciesControl = (props: SpeciesControlProps) => {
 
 				<SliderControl
 					label="Deposit"
-					displayValue={String(props.config.depositAmount)}
+					displayValue={String(Number(props.config.depositAmount.toFixed(2)))}
 					value={props.config.depositAmount}
 					min={1}
 					max={255}
@@ -210,7 +210,7 @@ export const SpeciesControl = (props: SpeciesControlProps) => {
 					value={props.config.agentCount}
 					min={0}
 					max={100}
-					step={5}
+					step={0.01}
 					onChange={(value) => props.onChange(props.index, "agentCount", value)}
 					locked={props.lockedSettings.agentCount}
 					onToggleLock={() => props.onToggleLock("agentCount")}

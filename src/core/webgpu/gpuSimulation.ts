@@ -1,6 +1,7 @@
 import type { SlimeConfig, SpawnPattern } from "../slime";
 import { getColorPresetFloats } from "../slime";
 import {
+	FRAME_SEED_OFFSET_IN_BYTES,
 	type AgentBuffers,
 	type ConfigUniform,
 	clearGridBuffers,
@@ -312,9 +313,12 @@ function tickAndRender(state: GPUSimulationState): void {
 		);
 		state.configDirty = false;
 	} else {
-		state.configUniform.data[7] = state.frameIndex;
 		frameSeedArray[0] = state.frameIndex;
-		device.queue.writeBuffer(state.configUniform.buffer, 28, frameSeedArray);
+		device.queue.writeBuffer(
+			state.configUniform.buffer,
+			FRAME_SEED_OFFSET_IN_BYTES,
+			frameSeedArray,
+		);
 	}
 
 	updateRenderColors(state, device, state.renderUniform);

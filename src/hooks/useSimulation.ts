@@ -13,6 +13,7 @@ import {
 	RESOLUTION_SCALE_STEP,
 } from "../constants";
 import { createEngine, type Engine } from "../core/engine";
+import { balancePopulation } from "../core/population";
 import {
 	COLOR_PRESET_NAMES,
 	DEFAULT_SLIME_CONFIG,
@@ -70,11 +71,8 @@ export function useSimulation() {
 	const [speed, setSpeed] = createSignal(initialSettings?.speed ?? 80);
 	const [slimeConfig, setSlimeConfig] = createSignal<SlimeConfig>(
 		initialSettings?.slimeConfig
-			? {
-					...DEFAULT_SLIME_CONFIG,
-					...initialSettings.slimeConfig,
-				}
-			: DEFAULT_SLIME_CONFIG,
+			? balancePopulation(initialSettings.slimeConfig)
+			: balancePopulation(DEFAULT_SLIME_CONFIG),
 	);
 	const [gpuAvailable, setGpuAvailable] = createSignal(false);
 	const [webGPUSupported, setWebGPUSupported] = createSignal<boolean | null>(
@@ -192,7 +190,17 @@ export function useSimulation() {
 		const current = slimeConfig();
 		let newConfig = { ...current };
 
-		if (speciesIndex !== undefined && speciesKey) {
+		if (
+			speciesIndex !== undefined &&
+			speciesKey === "agentCount" &&
+			typeof value === "number"
+		) {
+			newConfig = balancePopulation(
+				current,
+				lockedSettings().species.map((lock) => lock.agentCount),
+				{ index: speciesIndex, percentage: value },
+			);
+		} else if (speciesIndex !== undefined && speciesKey) {
 			const species = [...current.species];
 			species[speciesIndex] = {
 				...species[speciesIndex],
@@ -225,10 +233,13 @@ export function useSimulation() {
 			gpuSimulation.setConfig(newConfig);
 
 			if (requiresReinit) {
+				internalStepCount = 0;
+				setStepCount(0);
 				const count = calculateAgentCount(newConfig);
 
 				gpuSimulation.reinitAgents(count);
 				gpuSimulation.clear();
+				gpuSimulation.render();
 			}
 		}
 	}
@@ -359,51 +370,52 @@ export function useSimulation() {
 		target: SlimeConfig,
 		factor: number,
 	): SlimeConfig {
+		const locks = lockedSettings();
 		const interpolatedSpecies = current.species.map((currentSpecies, index) => {
 			const targetSpecies = target.species[index];
 
 			return {
 				...currentSpecies,
-				sensorAngle: roundToTwoDecimals(
-					lerp(currentSpecies.sensorAngle, targetSpecies.sensorAngle, factor),
-				),
-				turnAngle: roundToTwoDecimals(
-					lerp(currentSpecies.turnAngle, targetSpecies.turnAngle, factor),
-				),
-				sensorDist: roundToTwoDecimals(
-					lerp(currentSpecies.sensorDist, targetSpecies.sensorDist, factor),
-				),
-				depositAmount: roundToTwoDecimals(
-					lerp(
-						currentSpecies.depositAmount,
-						targetSpecies.depositAmount,
-						factor,
-					),
-				),
-				agentSpeed: roundToTwoDecimals(
-					lerp(currentSpecies.agentSpeed, targetSpecies.agentSpeed, factor),
-				),
+				sensorAngle: locks.species.at(index)?.sensorAngle
+					? currentSpecies.sensorAngle
+					: lerp(currentSpecies.sensorAngle, targetSpecies.sensorAngle, factor),
+				turnAngle: locks.species.at(index)?.turnAngle
+					? currentSpecies.turnAngle
+					: lerp(currentSpecies.turnAngle, targetSpecies.turnAngle, factor),
+				sensorDist: locks.species.at(index)?.sensorDist
+					? currentSpecies.sensorDist
+					: lerp(currentSpecies.sensorDist, targetSpecies.sensorDist, factor),
+				depositAmount: locks.species.at(index)?.depositAmount
+					? currentSpecies.depositAmount
+					: lerp(
+							currentSpecies.depositAmount,
+							targetSpecies.depositAmount,
+							factor,
+						),
+				agentSpeed: locks.species.at(index)?.agentSpeed
+					? currentSpecies.agentSpeed
+					: lerp(currentSpecies.agentSpeed, targetSpecies.agentSpeed, factor),
 			};
 		}) as [SpeciesConfig, SpeciesConfig, SpeciesConfig];
 
 		const interpolatedInteractions = current.interactions.map((row, rowIndex) =>
 			row.map((value, colIndex) =>
-				roundToTwoDecimals(
-					lerp(value, target.interactions[rowIndex][colIndex], factor),
-				),
+				lerp(value, target.interactions[rowIndex][colIndex], factor),
 			),
 		);
 
 		return {
 			...current,
-			decayRate: roundToTwoDecimals(
-				lerp(current.decayRate, target.decayRate, factor),
-			),
-			diffuseWeight: roundToTwoDecimals(
-				lerp(current.diffuseWeight, target.diffuseWeight, factor),
-			),
+			decayRate: locks.decayRate
+				? current.decayRate
+				: lerp(current.decayRate, target.decayRate, factor),
+			diffuseWeight: locks.diffuseWeight
+				? current.diffuseWeight
+				: lerp(current.diffuseWeight, target.diffuseWeight, factor),
 			species: interpolatedSpecies,
-			interactions: interpolatedInteractions,
+			interactions: locks.interactions
+				? current.interactions
+				: interpolatedInteractions,
 		};
 	}
 
@@ -483,21 +495,24 @@ export function useSimulation() {
 		const randomSpawnPattern =
 			enabledPatterns[Math.floor(Math.random() * enabledPatterns.length)];
 
-		const newConfig: SlimeConfig = {
-			...currentConfig,
-			decayRate: locks.decayRate
-				? currentConfig.decayRate
-				: Math.round(clampedGaussianRandom(0.5, 8, 2.5, 2) * 100) / 100,
-			diffuseWeight: locks.diffuseWeight
-				? currentConfig.diffuseWeight
-				: Math.round(clampedGaussianRandom(0.05, 0.5, 0.15, 0.1) * 100) / 100,
-			agentCount: locks.agentCount
-				? currentConfig.agentCount
-				: Math.round(clampedGaussianRandom(5, 20, 10, 4) * 100) / 100,
-			enabledSpawnPatterns: currentConfig.enabledSpawnPatterns,
-			species: randomSpecies,
-			interactions: randomInteractions,
-		};
+		const newConfig = balancePopulation(
+			{
+				...currentConfig,
+				decayRate: locks.decayRate
+					? currentConfig.decayRate
+					: Math.round(clampedGaussianRandom(0.5, 8, 2.5, 2) * 100) / 100,
+				diffuseWeight: locks.diffuseWeight
+					? currentConfig.diffuseWeight
+					: Math.round(clampedGaussianRandom(0.05, 0.5, 0.15, 0.1) * 100) / 100,
+				agentCount: locks.agentCount
+					? currentConfig.agentCount
+					: Math.round(clampedGaussianRandom(5, 20, 10, 4) * 100) / 100,
+				enabledSpawnPatterns: currentConfig.enabledSpawnPatterns,
+				species: randomSpecies,
+				interactions: randomInteractions,
+			},
+			locks.species.map((lock) => lock.agentCount),
+		);
 
 		setSlimeConfig(newConfig);
 		internalStepCount = 0;
@@ -784,10 +799,9 @@ export function useSimulation() {
 		setSpeed(settings.speed);
 		engine?.setSpeed(speedToInterval(settings.speed));
 
-		const newConfig = {
-			...DEFAULT_SLIME_CONFIG,
-			...settings.slimeConfig,
-		};
+		const newConfig = balancePopulation(settings.slimeConfig);
+		internalStepCount = 0;
+		setStepCount(0);
 
 		setSlimeConfig(newConfig);
 

@@ -149,17 +149,16 @@ export function createAgentBuffers(
 	);
 
 	const species = new Uint32Array(count);
-	const species1Count = Math.floor(
-		(count * config.species[0].agentCount) / 100,
-	);
-	const species2Count = Math.floor(
-		(count * config.species[1].agentCount) / 100,
+	const [first, second] = config.species;
+	const firstEnd = Math.round((count * first.agentCount) / 100);
+	const secondEnd = Math.round(
+		(count * (first.agentCount + second.agentCount)) / 100,
 	);
 
 	for (let i = 0; i < count; i++) {
-		if (i < species1Count) {
+		if (i < firstEnd) {
 			species[i] = 0;
-		} else if (i < species1Count + species2Count) {
+		} else if (i < secondEnd) {
 			species[i] = 1;
 		} else {
 			species[i] = 2;
@@ -197,6 +196,8 @@ export function createConfigUniform(device: GPUDevice): ConfigUniform {
 	return { buffer, data };
 }
 
+export const FRAME_SEED_OFFSET_IN_BYTES = 20;
+
 export function updateConfigUniform(
 	device: GPUDevice,
 	configUniform: ConfigUniform,
@@ -214,7 +215,7 @@ export function updateConfigUniform(
 	dataView.setFloat32(8, slimeConfig.decayRate, true);
 	dataView.setFloat32(12, slimeConfig.diffuseWeight, true);
 	dataView.setUint32(16, agentCount, true);
-	dataView.setFloat32(20, frameSeed, true);
+	dataView.setFloat32(FRAME_SEED_OFFSET_IN_BYTES, frameSeed, true);
 	// Padding up to 32 bytes (vec4 alignment for start of arrays usually good practice)
 
 	// Per-species config (starting at float index 8, byte offset 32)

@@ -345,138 +345,109 @@ function fromUrlSafeBase64(urlSafe: string): string {
 	return base64;
 }
 
-function collectDeltaFields(settings: SimulationSettings): [number, number][] {
-	const fields: [number, number][] = [];
-	const config = settings.slimeConfig;
+const PRECISE_VERSION = 3;
+const HEADER_BYTES = 1;
+const SPECIES_FIELDS = 7;
+const GLOBAL_FIELDS = 5;
+const SPECIES_COUNT = 3;
+const MATRIX_START = GLOBAL_FIELDS + SPECIES_COUNT * SPECIES_FIELDS;
+const SETTINGS_BYTES =
+	HEADER_BYTES +
+	(MATRIX_START + SPECIES_COUNT ** 2) * Float64Array.BYTES_PER_ELEMENT;
 
-	if (Math.round(settings.speed) !== DEFAULT_SPEED) {
-		fields.push([FieldId.Speed, Math.round(settings.speed)]);
-	}
-
-	if (Math.round(config.decayRate * 10) !== DEFAULT_DECAY_RATE * 10) {
-		fields.push([FieldId.DecayRate, Math.round(config.decayRate * 10)]);
-	}
-
-	if (Math.round(config.diffuseWeight * 100) !== DEFAULT_DIFFUSE_WEIGHT * 100) {
-		fields.push([
-			FieldId.DiffuseWeight,
-			Math.round(config.diffuseWeight * 100),
-		]);
-	}
-
-	const spawnBitmask = spawnPatternsToBitmask(config.enabledSpawnPatterns);
-
-	if (spawnBitmask !== DEFAULT_SPAWN_PATTERNS_BITMASK) {
-		fields.push([FieldId.SpawnPatterns, spawnBitmask]);
-	}
-
-	if (Math.round(config.agentCount * 100) !== DEFAULT_AGENT_COUNT * 100) {
-		fields.push([FieldId.AgentCount, Math.round(config.agentCount * 100)]);
-	}
-
-	const speciesBaseIds = [
-		FieldId.Species0SensorAngle,
-		FieldId.Species1SensorAngle,
-		FieldId.Species2SensorAngle,
+export function encodeSimulationSettings({
+	speed,
+	slimeConfig,
+}: SimulationSettings): string {
+	const fields = [
+		speed,
+		slimeConfig.decayRate,
+		slimeConfig.diffuseWeight,
+		slimeConfig.agentCount,
+		spawnPatternsToBitmask(slimeConfig.enabledSpawnPatterns),
+		...slimeConfig.species.flatMap((species) => [
+			species.sensorAngle,
+			species.turnAngle,
+			species.sensorDist,
+			species.agentSpeed,
+			species.depositAmount,
+			colorPresetToIndex(species.colorPreset),
+			species.agentCount,
+		]),
+		...slimeConfig.interactions.flat(),
 	];
-
-	for (let speciesIdx = 0; speciesIdx < 3; speciesIdx++) {
-		const species = config.species[speciesIdx];
-		const baseId = speciesBaseIds[speciesIdx];
-
-		const sensorAngle = Math.round(species.sensorAngle * 100);
-
-		if (sensorAngle !== DEFAULT_SENSOR_ANGLE) {
-			fields.push([baseId + 0, sensorAngle]);
-		}
-
-		const turnAngle = Math.round(species.turnAngle * 100);
-
-		if (turnAngle !== DEFAULT_TURN_ANGLE) {
-			fields.push([baseId + 1, turnAngle]);
-		}
-
-		if (Math.round(species.sensorDist) !== DEFAULT_SENSOR_DIST) {
-			fields.push([baseId + 2, Math.round(species.sensorDist)]);
-		}
-
-		const agentSpeed = Math.round(species.agentSpeed * 10);
-
-		if (agentSpeed !== DEFAULT_AGENT_SPEED) {
-			fields.push([baseId + 3, agentSpeed]);
-		}
-
-		if (Math.round(species.depositAmount) !== DEFAULT_DEPOSIT_AMOUNT) {
-			fields.push([baseId + 4, Math.round(species.depositAmount)]);
-		}
-
-		const colorIndex = colorPresetToIndex(species.colorPreset);
-
-		if (colorIndex !== DEFAULT_COLOR_PRESETS[speciesIdx]) {
-			fields.push([baseId + 5, colorIndex]);
-		}
-
-		const speciesAgentCount = Math.round(species.agentCount);
-
-		if (speciesAgentCount !== DEFAULT_SPECIES_AGENT_COUNT) {
-			fields.push([baseId + 6, speciesAgentCount]);
-		}
+	const bytes = new Uint8Array(SETTINGS_BYTES);
+	const view = new DataView(bytes.buffer);
+	view.setUint8(0, PRECISE_VERSION);
+	for (const [index, value] of fields.entries()) {
+		view.setFloat64(
+			HEADER_BYTES + index * Float64Array.BYTES_PER_ELEMENT,
+			value,
+			true,
+		);
 	}
-
-	for (let row = 0; row < 3; row++) {
-		for (let col = 0; col < 3; col++) {
-			const value = Math.round(config.interactions[row][col] * 100);
-			const defaultValue =
-				row === col
-					? DEFAULT_INTERACTION_DIAGONAL
-					: DEFAULT_INTERACTION_OFF_DIAGONAL;
-
-			if (value !== defaultValue) {
-				const fieldId = FieldId.Interaction00 + row * 3 + col;
-				fields.push([fieldId, value < 0 ? 256 + value : value]);
-			}
-		}
-	}
-
-	return fields;
+	return toUrlSafeBase64(btoa(String.fromCharCode(...bytes)));
 }
 
-export function encodeSimulationSettings(settings: SimulationSettings): string {
-	const fields = collectDeltaFields(settings);
-
-	let bufferSize = 2;
-
-	for (const [fieldId] of fields) {
-		bufferSize += 1 + getFieldSize(fieldId);
+function decodePreciseSettings(view: DataView): SimulationSettings | null {
+	if (view.byteLength !== SETTINGS_BYTES) {
+		return null;
 	}
-
-	const buffer = new ArrayBuffer(bufferSize);
-	const view = new DataView(buffer);
-
-	view.setUint8(0, DELTA_VERSION);
-	view.setUint8(1, fields.length);
-
-	let offset = 2;
-
-	for (const [fieldId, value] of fields) {
-		view.setUint8(offset, fieldId);
-		offset++;
-
-		const size = getFieldSize(fieldId);
-
-		if (size === 2) {
-			view.setUint16(offset, value, true);
-			offset += 2;
-		} else {
-			view.setUint8(offset, value);
-			offset++;
-		}
+	const fields = Array.from(
+		{
+			length: (SETTINGS_BYTES - HEADER_BYTES) / Float64Array.BYTES_PER_ELEMENT,
+		},
+		(_, index) =>
+			view.getFloat64(
+				HEADER_BYTES + index * Float64Array.BYTES_PER_ELEMENT,
+				true,
+			),
+	);
+	if (!fields.every((value) => Number.isFinite(value))) {
+		return null;
 	}
-
-	const bytes = new Uint8Array(buffer);
-	const binaryString = String.fromCharCode(...bytes);
-
-	return toUrlSafeBase64(btoa(binaryString));
+	const [speed, decayRate, diffuseWeight, agentCount, patterns] = fields;
+	const [first, second, third] = Array.from(
+		{ length: SPECIES_COUNT },
+		(_, index) => {
+			const [
+				sensorAngle,
+				turnAngle,
+				sensorDist,
+				agentSpeed,
+				depositAmount,
+				colorIndex,
+				population,
+			] = fields.slice(GLOBAL_FIELDS + index * SPECIES_FIELDS);
+			return {
+				sensorAngle,
+				turnAngle,
+				sensorDist,
+				agentSpeed,
+				depositAmount,
+				colorPreset: indexToColorPreset(colorIndex),
+				agentCount: population,
+			};
+		},
+	);
+	const interactions = Array.from({ length: SPECIES_COUNT }, (_, row) =>
+		fields.slice(
+			MATRIX_START + row * SPECIES_COUNT,
+			MATRIX_START + (row + 1) * SPECIES_COUNT,
+		),
+	);
+	const settings = {
+		speed,
+		slimeConfig: {
+			decayRate,
+			diffuseWeight,
+			agentCount,
+			enabledSpawnPatterns: bitmaskToSpawnPatterns(patterns),
+			species: [first, second, third],
+			interactions,
+		},
+	};
+	return isValidSimulationSettings(settings) ? settings : null;
 }
 
 export function decodeSimulationSettings(
@@ -499,6 +470,9 @@ export function decodeSimulationSettings(
 		const view = new DataView(bytes.buffer);
 		const version = view.getUint8(0);
 
+		if (version === PRECISE_VERSION) {
+			return decodePreciseSettings(view);
+		}
 		if (version === DELTA_VERSION) {
 			return decodeDeltaSettings(view, bytes.length);
 		}
