@@ -201,54 +201,60 @@ export function updateConfigUniform(
 	frameSeed: number,
 	agentCount: number,
 ): void {
-	const data = configUniform.data;
-	const dataView = new DataView(data.buffer);
+	packConfig(
+		configUniform.data,
+		slimeConfig,
+		width,
+		height,
+		frameSeed,
+		agentCount,
+	);
+	device.queue.writeBuffer(configUniform.buffer, 0, configUniform.data);
+}
 
-	dataView.setUint32(0, width, true);
-	dataView.setUint32(4, height, true);
-	dataView.setFloat32(8, slimeConfig.decayRate, true);
-	dataView.setFloat32(12, slimeConfig.diffuseWeight, true);
-	dataView.setUint32(16, agentCount, true);
-	dataView.setFloat32(FRAME_SEED_OFFSET_IN_BYTES, frameSeed, true);
-	// Padding up to 32 bytes (vec4 alignment for start of arrays usually good practice)
+const SPECIES_START_IN_BYTES = 32;
+const SPECIES_STRIDE_IN_BYTES = 32;
+const MATRIX_START_IN_BYTES = 128;
+const MATRIX_STRIDE_IN_BYTES = 16;
 
-	// Per-species config (starting at float index 8, byte offset 32)
-	// Each species: sensorAngle, turnAngle, sensorDist, agentSpeed, depositAmount (5 floats)
-	// We'll pack them into vec4s + float? Or just array of structs.
-	// WGSL alignment rules: struct member alignments.
-	// Let's align each species to 32 bytes (8 floats) for simplicity in WGSL access
-	// Species 0: offset 32 (index 8)
-	// Species 1: offset 64 (index 16)
-	// Species 2: offset 96 (index 24)
+export function packConfig(
+	values: Float32Array,
+	slimeConfig: SlimeConfig,
+	width: number,
+	height: number,
+	frameSeed: number,
+	agentCount: number,
+) {
+	const view = new DataView(
+		values.buffer,
+		values.byteOffset,
+		values.byteLength,
+	);
+	view.setUint32(0, width, true);
+	view.setUint32(4, height, true);
+	view.setFloat32(8, slimeConfig.decayRate, true);
+	view.setFloat32(12, slimeConfig.diffuseWeight, true);
+	view.setUint32(16, agentCount, true);
+	view.setFloat32(FRAME_SEED_OFFSET_IN_BYTES, frameSeed, true);
 
-	for (let i = 0; i < 3; i++) {
-		const species = slimeConfig.species[i];
-		const baseIdx = 8 + i * 8;
-		dataView.setFloat32(baseIdx * 4, species.sensorAngle, true);
-		dataView.setFloat32((baseIdx + 1) * 4, species.turnAngle, true);
-		dataView.setFloat32((baseIdx + 2) * 4, species.sensorDist, true);
-		dataView.setFloat32((baseIdx + 3) * 4, species.agentSpeed, true);
-		dataView.setFloat32((baseIdx + 4) * 4, species.depositAmount, true);
+	for (const [index, species] of slimeConfig.species.entries()) {
+		const offset = SPECIES_START_IN_BYTES + index * SPECIES_STRIDE_IN_BYTES;
+		const fields = [
+			species.sensorAngle,
+			species.turnAngle,
+			species.sensorDist,
+			species.agentSpeed,
+			species.depositAmount,
+		];
+		values.set(fields, offset / Float32Array.BYTES_PER_ELEMENT);
 	}
-
-	// Interaction matrix (3x3)
-	// Starting at offset 128 (index 32)
-	// Matrix 0 row: index 32, 33, 34
-	// Matrix 1 row: index 36, 37, 38 (aligned to vec4 usually preferred)
-	// Matrix 2 row: index 40, 41, 42
-
-	for (let i = 0; i < 3; i++) {
-		const baseIdx = 32 + i * 4;
-		for (let j = 0; j < 3; j++) {
-			dataView.setFloat32(
-				(baseIdx + j) * 4,
-				slimeConfig.interactions[i][j],
-				true,
-			);
-		}
+	for (const [index, row] of slimeConfig.interactions.entries()) {
+		values.set(
+			row,
+			(MATRIX_START_IN_BYTES + index * MATRIX_STRIDE_IN_BYTES) /
+				Float32Array.BYTES_PER_ELEMENT,
+		);
 	}
-
-	device.queue.writeBuffer(configUniform.buffer, 0, data);
 }
 
 export function createRenderUniform(device: GPUDevice): ConfigUniform {

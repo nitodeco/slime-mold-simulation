@@ -79,7 +79,7 @@ const App = () => {
 
 			<PerformancePanel
 				fps={simulationHook.fps}
-				frameTime={simulationHook.averageFrameTime}
+				cpuStepTimeInMs={simulationHook.cpuStepTimeInMs}
 				agentCount={simulationHook.agentCount}
 				stepCount={simulationHook.stepCount}
 				resolutionScale={simulationHook.resolutionScale}

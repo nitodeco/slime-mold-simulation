@@ -14,6 +14,7 @@ import {
 } from "../constants";
 import { createEngine, type Engine } from "../core/engine";
 import { balancePopulation } from "../core/population";
+import { interpolateConfig } from "../core/shifting";
 import {
 	COLOR_PRESET_NAMES,
 	DEFAULT_SLIME_CONFIG,
@@ -30,9 +31,11 @@ import {
 	generateRandomPopulationRatios,
 } from "../utils/math";
 import {
-	DEFAULT_LOCKED_SETTINGS,
 	decodeSimulationSettings,
 	encodeSimulationSettings,
+} from "../utils/settingsCodec";
+import {
+	DEFAULT_LOCKED_SETTINGS,
 	type LockedSettings,
 	loadLockedSettings,
 	loadSimulationSettings,
@@ -93,7 +96,7 @@ export function useSimulation() {
 	);
 	const [gpuInitializing, setGpuInitializing] = createSignal(true);
 	const [fps, setFps] = createSignal(0);
-	const [averageFrameTime, setAverageFrameTime] = createSignal(0);
+	const [cpuStepTimeInMs, setCpuStepTimeInMs] = createSignal(0);
 	const [isExporting, setIsExporting] = createSignal(false);
 	const [isRecording, setIsRecording] = createSignal(false);
 	const [stepCount, setStepCount] = createSignal(0);
@@ -118,9 +121,7 @@ export function useSimulation() {
 		lastRecoveryInMs: -Infinity,
 	};
 	const persistence: { timer?: number } = {};
-	let lastFrameTime = 0;
-	let shiftInterpolationIntervalId: number | null = null;
-	let shiftTargetUpdateIntervalId: number | null = null;
+	let lastCpuStepTimeInMs = 0;
 	const SHIFT_INTERPOLATION_FACTOR = 0.015;
 	const SHIFT_TARGET_UPDATE_INTERVAL = 5000;
 
@@ -170,7 +171,7 @@ export function useSimulation() {
 
 		internalStepCount++;
 		const endTime = performance.now();
-		lastFrameTime = endTime - startTime;
+		lastCpuStepTimeInMs = endTime - startTime;
 	}
 
 	function handlePlayPause() {
@@ -394,64 +395,6 @@ export function useSimulation() {
 		};
 	}
 
-	function lerp(start: number, end: number, factor: number): number {
-		return start + (end - start) * factor;
-	}
-
-	function interpolateConfig(
-		current: SlimeConfig,
-		target: SlimeConfig,
-		factor: number,
-	): SlimeConfig {
-		const locks = lockedSettings();
-		const interpolatedSpecies = current.species.map((currentSpecies, index) => {
-			const targetSpecies = target.species[index];
-
-			return {
-				...currentSpecies,
-				sensorAngle: locks.species.at(index)?.sensorAngle
-					? currentSpecies.sensorAngle
-					: lerp(currentSpecies.sensorAngle, targetSpecies.sensorAngle, factor),
-				turnAngle: locks.species.at(index)?.turnAngle
-					? currentSpecies.turnAngle
-					: lerp(currentSpecies.turnAngle, targetSpecies.turnAngle, factor),
-				sensorDist: locks.species.at(index)?.sensorDist
-					? currentSpecies.sensorDist
-					: lerp(currentSpecies.sensorDist, targetSpecies.sensorDist, factor),
-				depositAmount: locks.species.at(index)?.depositAmount
-					? currentSpecies.depositAmount
-					: lerp(
-							currentSpecies.depositAmount,
-							targetSpecies.depositAmount,
-							factor,
-						),
-				agentSpeed: locks.species.at(index)?.agentSpeed
-					? currentSpecies.agentSpeed
-					: lerp(currentSpecies.agentSpeed, targetSpecies.agentSpeed, factor),
-			};
-		}) as [SpeciesConfig, SpeciesConfig, SpeciesConfig];
-
-		const interpolatedInteractions = current.interactions.map((row, rowIndex) =>
-			row.map((value, colIndex) =>
-				lerp(value, target.interactions[rowIndex][colIndex], factor),
-			),
-		);
-
-		return {
-			...current,
-			decayRate: locks.decayRate
-				? current.decayRate
-				: lerp(current.decayRate, target.decayRate, factor),
-			diffuseWeight: locks.diffuseWeight
-				? current.diffuseWeight
-				: lerp(current.diffuseWeight, target.diffuseWeight, factor),
-			species: interpolatedSpecies,
-			interactions: locks.interactions
-				? current.interactions
-				: interpolatedInteractions,
-		};
-	}
-
 	function handleRandomize() {
 		const currentConfig = slimeConfig();
 		const locks = lockedSettings();
@@ -570,16 +513,6 @@ export function useSimulation() {
 			setShiftTargetConfig(generateRandomTargetConfig());
 		} else {
 			setShiftTargetConfig(null);
-
-			if (shiftInterpolationIntervalId !== null) {
-				clearInterval(shiftInterpolationIntervalId);
-				shiftInterpolationIntervalId = null;
-			}
-
-			if (shiftTargetUpdateIntervalId !== null) {
-				clearInterval(shiftTargetUpdateIntervalId);
-				shiftTargetUpdateIntervalId = null;
-			}
 		}
 	}
 
@@ -928,6 +861,7 @@ export function useSimulation() {
 			}
 
 			const interpolated = interpolateConfig(
+				lockedSettings(),
 				current,
 				target,
 				SHIFT_INTERPOLATION_FACTOR,
@@ -948,14 +882,9 @@ export function useSimulation() {
 			setShiftTargetConfig(generateRandomTargetConfig());
 		}, SHIFT_TARGET_UPDATE_INTERVAL);
 
-		shiftInterpolationIntervalId = interpolationInterval;
-		shiftTargetUpdateIntervalId = targetUpdateInterval;
-
 		onCleanup(() => {
 			clearInterval(interpolationInterval);
 			clearInterval(targetUpdateInterval);
-			shiftInterpolationIntervalId = null;
-			shiftTargetUpdateIntervalId = null;
 		});
 	});
 
@@ -987,7 +916,7 @@ export function useSimulation() {
 				setFps(currentFps);
 			}
 
-			setAverageFrameTime(lastFrameTime);
+			setCpuStepTimeInMs(lastCpuStepTimeInMs);
 			setStepCount(internalStepCount);
 		}, 500);
 
@@ -1016,7 +945,7 @@ export function useSimulation() {
 		webGPUSupported,
 		gpuInitializing,
 		fps,
-		averageFrameTime,
+		cpuStepTimeInMs,
 		agentCount,
 		stepCount,
 		isExporting,

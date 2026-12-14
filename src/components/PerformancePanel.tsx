@@ -4,7 +4,7 @@ import type { GridDimensions } from "../constants";
 
 interface Props {
 	fps: Accessor<number>;
-	frameTime: Accessor<number>;
+	cpuStepTimeInMs: Accessor<number>;
 	agentCount: Accessor<number>;
 	stepCount: Accessor<number>;
 	resolutionScale: Accessor<number>;
@@ -17,9 +17,9 @@ function getFpsColor(fps: number): string {
 	return "text-green-400";
 }
 
-function getFrameTimeColor(frameTime: number): string {
-	if (frameTime > 33) return "text-red-400";
-	if (frameTime > 16) return "text-yellow-400";
+function getStepTimeColor(cpuStepTimeInMs: number): string {
+	if (cpuStepTimeInMs > 33) return "text-red-400";
+	if (cpuStepTimeInMs > 16) return "text-yellow-400";
 	return "text-gray-100";
 }
 
@@ -32,7 +32,12 @@ export const PerformancePanel = (props: Props) => {
 	return (
 		<div class="glass-panel absolute top-2 right-2 md:top-4 md:right-4 text-white px-2 md:px-3 py-1.5 md:py-2 rounded-lg font-mono text-[10px] md:text-[11px] z-20 pointer-events-none select-none max-w-[calc(100vw-5rem)] md:max-w-none">
 			<div class="grid grid-cols-[auto_1fr_auto_auto_1fr] gap-x-1.5 md:gap-x-2 gap-y-0.5 items-center">
-				<span class="text-gray-400">FPS</span>
+				<span
+					class="text-gray-400"
+					title="Browser animation callbacks per second"
+				>
+					FPS
+				</span>
 				<span
 					class={`font-semibold tabular-nums text-right ${getFpsColor(props.fps())}`}
 				>
@@ -44,11 +49,11 @@ export const PerformancePanel = (props: Props) => {
 					{props.stepCount().toLocaleString()}
 				</span>
 
-				<span class="text-gray-400">Time</span>
+				<span class="text-gray-400">CPU/step</span>
 				<span
-					class={`tabular-nums text-right ${getFrameTimeColor(props.frameTime())}`}
+					class={`tabular-nums text-right ${getStepTimeColor(props.cpuStepTimeInMs())}`}
 				>
-					{props.frameTime().toFixed(1)}ms
+					{props.cpuStepTimeInMs().toFixed(1)}ms
 				</span>
 				<span class="text-gray-600">·</span>
 				<span class="text-gray-400">Agents</span>

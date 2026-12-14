@@ -6,7 +6,14 @@ export interface Engine {
 	getFps: () => number;
 }
 
-export function createEngine(tick: () => void, render: () => void): Engine {
+export function createEngine(
+	tick: () => void,
+	render: () => void,
+	scheduler: Pick<
+		Window,
+		"requestAnimationFrame" | "cancelAnimationFrame"
+	> = window,
+): Engine {
 	let running = false;
 	let lastTime = 0;
 	let accumulator = 0;
@@ -54,7 +61,7 @@ export function createEngine(tick: () => void, render: () => void): Engine {
 			accumulator = 0;
 		}
 
-		animationFrameId = requestAnimationFrame(loop);
+		animationFrameId = scheduler.requestAnimationFrame(loop);
 	}
 
 	function start() {
@@ -68,7 +75,7 @@ export function createEngine(tick: () => void, render: () => void): Engine {
 		frames = 0;
 		fps = 0;
 		accumulator = 0;
-		animationFrameId = requestAnimationFrame(loop);
+		animationFrameId = scheduler.requestAnimationFrame(loop);
 	}
 
 	function stop() {
@@ -79,7 +86,7 @@ export function createEngine(tick: () => void, render: () => void): Engine {
 		running = false;
 		fps = 0;
 		if (animationFrameId !== null) {
-			cancelAnimationFrame(animationFrameId);
+			scheduler.cancelAnimationFrame(animationFrameId);
 			animationFrameId = null;
 		}
 	}

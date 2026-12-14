@@ -8,6 +8,7 @@ export interface AgentSpawnData {
 
 const ANGLE_NOISE_AMOUNT = Math.PI / 6;
 const POSITION_NOISE_AMOUNT = 3;
+const MAX_RANDOM_FLOAT32 = 1 - 2 ** -24;
 
 function addAngleNoise(baseAngle: number): number {
 	return baseAngle + (Math.random() - 0.5) * 2 * ANGLE_NOISE_AMOUNT;
@@ -47,8 +48,14 @@ function spawnRandom(
 	const angles = new Float32Array(count);
 
 	for (let index = 0; index < count; index++) {
-		xPositions[index] = Math.random() * width;
-		yPositions[index] = Math.random() * height;
+		xPositions[index] = Math.min(
+			Math.random() * width,
+			width * MAX_RANDOM_FLOAT32,
+		);
+		yPositions[index] = Math.min(
+			Math.random() * height,
+			height * MAX_RANDOM_FLOAT32,
+		);
 		angles[index] = Math.random() * Math.PI * 2;
 	}
 
