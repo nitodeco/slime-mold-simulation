@@ -40,8 +40,7 @@ fn main(
 ) {
   let width = config.width;
   let height = config.height;
-  let colsMask = width - 1u;
-  let rowsMask = height - 1u;
+
 
   let tileBaseX = workgroupId.x * TILE_SIZE;
   let tileBaseY = workgroupId.y * TILE_SIZE;
@@ -54,8 +53,8 @@ fn main(
     let haloIdx1 = linearLocalId;
     let haloX1 = haloIdx1 % TILE_WITH_HALO;
     let haloY1 = haloIdx1 / TILE_WITH_HALO;
-    let globalX1 = (tileBaseX + haloX1 - 1u) & colsMask;
-    let globalY1 = (tileBaseY + haloY1 - 1u) & rowsMask;
+    let globalX1 = (tileBaseX + haloX1 + width - 1u) % width;
+    let globalY1 = (tileBaseY + haloY1 + height - 1u) % height;
     let val1 = source[globalY1 * width + globalX1];
     tile[haloIdx1] = vec3<f32>(f32(val1.x), f32(val1.y), f32(val1.z));
 
@@ -63,8 +62,8 @@ fn main(
     if (haloIdx2 < 324u) {
       let haloX2 = haloIdx2 % TILE_WITH_HALO;
       let haloY2 = haloIdx2 / TILE_WITH_HALO;
-      let globalX2 = (tileBaseX + haloX2 - 1u) & colsMask;
-      let globalY2 = (tileBaseY + haloY2 - 1u) & rowsMask;
+      let globalX2 = (tileBaseX + haloX2 + width - 1u) % width;
+      let globalY2 = (tileBaseY + haloY2 + height - 1u) % height;
       let val2 = source[globalY2 * width + globalX2];
       tile[haloIdx2] = vec3<f32>(f32(val2.x), f32(val2.y), f32(val2.z));
     }

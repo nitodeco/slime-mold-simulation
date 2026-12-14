@@ -87,7 +87,10 @@ function spawnCircleRing(
 
 	const centerX = width / 2;
 	const centerY = height / 2;
-	const radius = Math.min(width, height) * 0.4;
+	const radius = Math.min(
+		Math.min(width, height) * 0.4,
+		Math.min(width, height) / 2 - POSITION_NOISE_AMOUNT - 1,
+	);
 
 	for (let index = 0; index < count; index++) {
 		const positionAngle = (index / count) * Math.PI * 2;
@@ -120,8 +123,8 @@ function spawnMultipleCircles(
 
 	const ringRadii = [
 		minDimension * 0.2,
-		minDimension * 0.35,
-		minDimension * 0.5,
+		Math.min(minDimension * 0.35, minDimension / 2 - POSITION_NOISE_AMOUNT - 1),
+		Math.max(0, minDimension * 0.5 - POSITION_NOISE_AMOUNT - 1),
 	];
 
 	const ringCount = ringRadii.length;
@@ -172,7 +175,10 @@ function spawnSpiral(
 
 	const centerX = width / 2;
 	const centerY = height / 2;
-	const maxRadius = Math.min(width, height) * 0.45;
+	const maxRadius = Math.min(
+		Math.min(width, height) * 0.45,
+		Math.min(width, height) / 2 - POSITION_NOISE_AMOUNT - 1,
+	);
 	const spiralTurns = 5;
 
 	for (let index = 0; index < count; index++) {

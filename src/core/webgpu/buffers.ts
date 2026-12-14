@@ -84,13 +84,9 @@ export function clearGridBuffers(
 	device.queue.writeBuffer(gridBuffers.bufferB, 0, zeroData);
 }
 
-export function createAgentBuffers(
+export function allocateAgentBuffers(
 	device: GPUDevice,
 	count: number,
-	width: number,
-	height: number,
-	config: SlimeConfig,
-	spawnPattern?: SpawnPattern,
 ): AgentBuffers {
 	const size = count * 4;
 
@@ -130,6 +126,29 @@ export function createAgentBuffers(
 		label: "Agent Species",
 	});
 
+	return {
+		positionsX,
+		positionsY,
+		angles: anglesBuffer,
+		species: speciesBuffer,
+		count,
+	};
+}
+
+export function createAgentBuffers(
+	device: GPUDevice,
+	count: number,
+	width: number,
+	height: number,
+	config: SlimeConfig,
+	spawnPattern?: SpawnPattern,
+): AgentBuffers {
+	const {
+		positionsX,
+		positionsY,
+		angles: anglesBuffer,
+		species: speciesBuffer,
+	} = allocateAgentBuffers(device, count);
 	const selectedPattern: SpawnPattern =
 		spawnPattern ??
 		(() => {

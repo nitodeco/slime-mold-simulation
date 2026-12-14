@@ -20,6 +20,7 @@ import {
 	type SlimeConfig,
 	type SpeciesConfig,
 } from "../core/slime";
+import { initWebGPU } from "../core/webgpu/context";
 import {
 	createGPUSimulation,
 	type GPUSimulation,
@@ -41,7 +42,7 @@ import {
 	saveSimulationSettings,
 } from "../utils/storage";
 
-const TARGET_FPS = 60;
+const TARGET_FPS = 55;
 const SCALE_UP_FPS_THRESHOLD = 75;
 const SCALE_DOWN_CONSECUTIVE_CHECKS = 3;
 const SCALE_UP_CONSECUTIVE_CHECKS = 5;
@@ -110,8 +111,18 @@ export function useSimulation() {
 	const SHIFT_INTERPOLATION_FACTOR = 0.015;
 	const SHIFT_TARGET_UPDATE_INTERVAL = 5000;
 
+	const [viewport, setViewport] = createSignal({
+		width: window.innerWidth,
+		height: window.innerHeight,
+	});
+	const [limits, setLimits] = createSignal<GPUSupportedLimits>();
 	const gridDimensions = createMemo(() => {
-		return getGridDimensions(resolutionScale());
+		return getGridDimensions(
+			resolutionScale(),
+			viewport().width,
+			viewport().height,
+			limits(),
+		);
 	});
 
 	const agentCount = createMemo(() => {
@@ -130,7 +141,10 @@ export function useSimulation() {
 	): number {
 		const dims = dimensions ?? gridDimensions();
 
-		return Math.floor(dims.rows * dims.cols * (config.agentCount / 100));
+		return Math.max(
+			1,
+			Math.floor(dims.rows * dims.cols * (config.agentCount / 100)),
+		);
 	}
 
 	function tick() {
@@ -557,20 +571,17 @@ export function useSimulation() {
 
 		gpuInitialized = true;
 
-		const config = slimeConfig();
-		const dims = gridDimensions();
-		const initialAgentCount = Math.floor(
-			dims.rows * dims.cols * (config.agentCount / 100),
-		);
-
-		gpuSimulation = await createGPUSimulation(
-			dims.cols,
-			dims.rows,
-			initialAgentCount,
-			config,
-		);
-
-		if (gpuSimulation) {
+		const context = await initWebGPU();
+		if (context) {
+			setLimits(context.device.limits);
+			const dims = gridDimensions();
+			gpuSimulation = createGPUSimulation(
+				context,
+				dims.cols,
+				dims.rows,
+				agentCount(),
+				slimeConfig(),
+			);
 			const canvasConfigured = gpuSimulation.configureCanvas(canvasRef);
 
 			if (canvasConfigured) {
@@ -788,11 +799,12 @@ export function useSimulation() {
 		}
 
 		setResolutionScale(newScale);
-		const newDimensions = getGridDimensions(newScale);
+		const newDimensions = gridDimensions();
 		const config = slimeConfig();
 		const newAgentCount = calculateAgentCount(config, newDimensions);
 
 		gpuSimulation.resize(newDimensions.cols, newDimensions.rows, newAgentCount);
+		gpuSimulation.render();
 	}
 
 	function setSimulationSettings(settings: SimulationSettings) {
@@ -883,11 +895,25 @@ export function useSimulation() {
 		engine = createEngine(tick);
 		engine.setSpeed(speedToInterval(speed()));
 
+		const resizeTimer: { id?: number } = {};
+		const handleResize = () => {
+			window.clearTimeout(resizeTimer.id);
+			resizeTimer.id = window.setTimeout(() => {
+				setViewport({ width: window.innerWidth, height: window.innerHeight });
+				applyResolutionScale(resolutionScale());
+			}, 150);
+		};
+		window.addEventListener("resize", handleResize);
+		const scaleTimer = setInterval(() => {
+			const measuredFps = engine?.getFps() ?? 0;
+			if (measuredFps > 0) {
+				adjustResolutionScale(measuredFps);
+			}
+		}, 1_000);
 		const metricsInterval = setInterval(() => {
 			if (engine) {
 				const currentFps = engine.getFps();
 				setFps(currentFps);
-				adjustResolutionScale(currentFps);
 			}
 
 			setAverageFrameTime(lastFrameTime);
@@ -895,8 +921,11 @@ export function useSimulation() {
 		}, 500);
 
 		onCleanup(() => {
+			window.removeEventListener("resize", handleResize);
+			window.clearTimeout(resizeTimer.id);
 			engine?.stop();
 			gpuSimulation?.destroy();
+			clearInterval(scaleTimer);
 			clearInterval(metricsInterval);
 		});
 	});

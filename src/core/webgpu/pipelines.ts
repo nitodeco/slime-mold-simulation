@@ -1,8 +1,11 @@
 import agentMoveDepositShader from "./shaders/agentMoveDeposit.wgsl?raw";
 import diffuseDecayShader from "./shaders/diffuseDecay.wgsl?raw";
 import renderShader from "./shaders/render.wgsl?raw";
+import resizeShader from "./shaders/resize.wgsl?raw";
 
 export interface ComputePipelines {
+	resizeGrid: GPUComputePipeline;
+	resizeAgents: GPUComputePipeline;
 	diffuseDecay: GPUComputePipeline;
 	agentMoveDeposit: GPUComputePipeline;
 }
@@ -41,7 +44,22 @@ export function createComputePipelines(device: GPUDevice): ComputePipelines {
 		label: "Agent Move Deposit Pipeline",
 	});
 
-	return { diffuseDecay, agentMoveDeposit };
+	const module = device.createShaderModule({
+		code: resizeShader,
+		label: "Resize",
+	});
+	return {
+		diffuseDecay,
+		agentMoveDeposit,
+		resizeGrid: device.createComputePipeline({
+			layout: "auto",
+			compute: { module, entryPoint: "grid" },
+		}),
+		resizeAgents: device.createComputePipeline({
+			layout: "auto",
+			compute: { module, entryPoint: "agents" },
+		}),
+	};
 }
 
 export function createRenderPipeline(

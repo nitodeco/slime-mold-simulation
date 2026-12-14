@@ -49,8 +49,8 @@ fn sense(agentX: f32, agentY: f32, angle: f32, angleOffset: f32, sensorDist: f32
   let sensorX = agentX + cos(sensorAngle) * sensorDist;
   let sensorY = agentY + sin(sensorAngle) * sensorDist;
 
-  let wrappedX = u32(sensorX) & (config.width - 1u);
-  let wrappedY = u32(sensorY) & (config.height - 1u);
+  let wrappedX = u32((i32(floor(sensorX)) % i32(config.width) + i32(config.width)) % i32(config.width));
+  let wrappedY = u32((i32(floor(sensorY)) % i32(config.height) + i32(config.height)) % i32(config.height));
   let index = wrappedY * config.width + wrappedX;
   
   let cellValues = sourceGrid[index];

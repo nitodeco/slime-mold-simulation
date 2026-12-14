@@ -2,6 +2,7 @@ import type { SlimeConfig, SpawnPattern } from "../slime";
 import { getColorPresetFloats } from "../slime";
 import {
 	FRAME_SEED_OFFSET_IN_BYTES,
+	allocateAgentBuffers,
 	type AgentBuffers,
 	type ConfigUniform,
 	clearGridBuffers,
@@ -13,7 +14,7 @@ import {
 	updateConfigUniform,
 	updateRenderUniform,
 } from "./buffers";
-import { initWebGPU, type WebGPUContext } from "./context";
+import type { WebGPUContext } from "./context";
 import {
 	type ComputePipelines,
 	createComputePipelines,
@@ -217,18 +218,13 @@ function copyGridBufferToTexture(
 	);
 }
 
-export async function createGPUSimulation(
+export function createGPUSimulation(
+	gpuContext: WebGPUContext,
 	width: number,
 	height: number,
 	initialAgentCount: number,
 	initialConfig: SlimeConfig,
-): Promise<GPUSimulation | null> {
-	const gpuContext = await initWebGPU();
-
-	if (!gpuContext) {
-		return null;
-	}
-
+): GPUSimulation {
 	const { device } = gpuContext;
 
 	const gridBuffers = createGridBuffers(device, width, height);
@@ -472,6 +468,69 @@ function resize(
 ): void {
 	const { device } = state.context;
 
+	if (
+		state.width === newWidth &&
+		state.height === newHeight &&
+		state.agentBuffers.count === agentCount
+	) {
+		return;
+	}
+	const nextGrid = createGridBuffers(device, newWidth, newHeight);
+	const nextAgents = allocateAgentBuffers(device, agentCount);
+	const dimensions = new Uint32Array([
+		state.width,
+		state.height,
+		newWidth,
+		newHeight,
+	]);
+	const uniform = device.createBuffer({
+		size: dimensions.byteLength,
+		usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+	});
+	device.queue.writeBuffer(uniform, 0, dimensions);
+	const encoder = device.createCommandEncoder();
+	const pass = encoder.beginComputePass();
+	const { resizeGrid, resizeAgents } = state.computePipelines;
+	pass.setPipeline(resizeGrid);
+	pass.setBindGroup(
+		0,
+		device.createBindGroup({
+			layout: resizeGrid.getBindGroupLayout(0),
+			entries: [
+				{ binding: 0, resource: { buffer: uniform } },
+				{
+					binding: 9,
+					resource: {
+						buffer: state.currentSourceIsA
+							? state.gridBuffers.bufferA
+							: state.gridBuffers.bufferB,
+					},
+				},
+				{ binding: 10, resource: { buffer: nextGrid.bufferA } },
+			],
+		}),
+	);
+	pass.dispatchWorkgroups(Math.ceil(newWidth / 16), Math.ceil(newHeight / 16));
+	pass.setPipeline(resizeAgents);
+	pass.setBindGroup(
+		0,
+		device.createBindGroup({
+			layout: resizeAgents.getBindGroupLayout(0),
+			entries: [
+				uniform,
+				...[state.agentBuffers, nextAgents].flatMap((agents) => [
+					agents.positionsX,
+					agents.positionsY,
+					agents.angles,
+					agents.species,
+				]),
+			].map((buffer, binding) => ({ binding, resource: { buffer } })),
+		}),
+	);
+	pass.dispatchWorkgroups(Math.ceil(agentCount / 256));
+	pass.end();
+	device.queue.submit([encoder.finish()]);
+	uniform.destroy();
 	state.gridBuffers.bufferA.destroy();
 	state.gridBuffers.bufferB.destroy();
 	state.gridBuffers.textureA.destroy();
@@ -485,14 +544,8 @@ function resize(
 	state.height = newHeight;
 	state.gridTextureBytesPerRow = newWidth * 16;
 
-	state.gridBuffers = createGridBuffers(device, newWidth, newHeight);
-	state.agentBuffers = createAgentBuffers(
-		device,
-		agentCount,
-		newWidth,
-		newHeight,
-		state.currentConfig,
-	);
+	state.gridBuffers = nextGrid;
+	state.agentBuffers = nextAgents;
 
 	state.cachedBindGroups = createCachedBindGroups(
 		device,

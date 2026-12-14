@@ -30,7 +30,7 @@ export function createEngine(tick: () => void): Engine {
 		frames++;
 
 		if (currentTime - lastFpsUpdate >= 1000) {
-			fps = frames;
+			fps = Math.round((frames * 1_000) / (currentTime - lastFpsUpdate));
 			frames = 0;
 			lastFpsUpdate = currentTime;
 		}
@@ -60,6 +60,9 @@ export function createEngine(tick: () => void): Engine {
 
 		running = true;
 		lastTime = performance.now();
+		lastFpsUpdate = lastTime;
+		frames = 0;
+		fps = 0;
 		accumulator = 0;
 		animationFrameId = requestAnimationFrame(loop);
 	}
@@ -70,6 +73,7 @@ export function createEngine(tick: () => void): Engine {
 		}
 
 		running = false;
+		fps = 0;
 		if (animationFrameId !== null) {
 			cancelAnimationFrame(animationFrameId);
 			animationFrameId = null;
