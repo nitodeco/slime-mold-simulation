@@ -1,5 +1,5 @@
-import { Camera } from "lucide-solid";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { Camera } from "@lucide/solid";
+import { createSignal, onSettled, Show } from "solid-js";
 
 import { Button } from "../Button";
 
@@ -69,12 +69,10 @@ export const ExportControl = (props: Props) => {
 		containerRef = el;
 	}
 
-	onMount(() => {
+	onSettled(() => {
 		document.addEventListener("mousedown", handleClickOutside);
-	});
 
-	onCleanup(() => {
-		document.removeEventListener("mousedown", handleClickOutside);
+		return () => document.removeEventListener("mousedown", handleClickOutside);
 	});
 
 	return (

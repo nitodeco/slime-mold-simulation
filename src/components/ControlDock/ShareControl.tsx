@@ -1,4 +1,4 @@
-import { AlertCircle, Check, Link } from "lucide-solid";
+import { AlertCircle, Check, Link } from "@lucide/solid";
 import { createSignal, Show } from "solid-js";
 
 import { Button } from "../Button";

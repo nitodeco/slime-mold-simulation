@@ -2,8 +2,8 @@ import {
 	createEffect,
 	createMemo,
 	createSignal,
-	onCleanup,
-	onMount,
+	flush,
+	onSettled,
 } from "solid-js";
 
 import {
@@ -106,7 +106,6 @@ export function useSimulation() {
 	const [shiftTargetConfig, setShiftTargetConfig] =
 		createSignal<SlimeConfig | null>(null);
 
-	let isInitialLoad = true;
 	let internalStepCount = 0;
 	let lowFpsConsecutiveChecks = 0;
 	let highFpsConsecutiveChecks = 0;
@@ -537,7 +536,7 @@ export function useSimulation() {
 				throw new Error("No WebGPU device available");
 			}
 			const { device } = context;
-			setLimits(device.limits);
+			flush(() => setLimits(device.limits));
 			const { cols, rows } = gridDimensions();
 			const simulation = createGPUSimulation(
 				context,
@@ -796,7 +795,7 @@ export function useSimulation() {
 			return;
 		}
 
-		setResolutionScale(newScale);
+		flush(() => setResolutionScale(newScale));
 		const newDimensions = gridDimensions();
 		const config = slimeConfig();
 		const newAgentCount = calculateAgentCount(config, newDimensions);
@@ -833,18 +832,19 @@ export function useSimulation() {
 		saveSimulationSettings({ speed: speed(), slimeConfig: slimeConfig() });
 	}
 
-	createEffect(() => {
-		speed();
-		slimeConfig();
-		if (isInitialLoad) {
-			return;
-		}
-		window.clearTimeout(persistence.timer);
-		persistence.timer = window.setTimeout(flushSettings, SAVE_DELAY_IN_MS);
-	});
+	createEffect(
+		() => [speed(), slimeConfig()],
+		(_, maybePrevious) => {
+			if (!maybePrevious) {
+				return;
+			}
+			window.clearTimeout(persistence.timer);
+			persistence.timer = window.setTimeout(flushSettings, SAVE_DELAY_IN_MS);
+		},
+	);
 
-	createEffect(() => {
-		if (!shifting()) {
+	createEffect(shifting, (isShifting) => {
+		if (!isShifting) {
 			return;
 		}
 
@@ -882,14 +882,13 @@ export function useSimulation() {
 			setShiftTargetConfig(generateRandomTargetConfig());
 		}, SHIFT_TARGET_UPDATE_INTERVAL);
 
-		onCleanup(() => {
+		return () => {
 			clearInterval(interpolationInterval);
 			clearInterval(targetUpdateInterval);
-		});
+		};
 	});
 
-	onMount(() => {
-		isInitialLoad = false;
+	onSettled(() => {
 		window.addEventListener("pagehide", flushSettings);
 
 		engine = createEngine(tick, () => gpuSimulation?.render());
@@ -899,7 +898,9 @@ export function useSimulation() {
 		const handleResize = () => {
 			window.clearTimeout(resizeTimer.id);
 			resizeTimer.id = window.setTimeout(() => {
-				setViewport({ width: window.innerWidth, height: window.innerHeight });
+				flush(() =>
+					setViewport({ width: window.innerWidth, height: window.innerHeight }),
+				);
 				applyResolutionScale(resolutionScale());
 			}, 150);
 		};
@@ -920,7 +921,7 @@ export function useSimulation() {
 			setStepCount(internalStepCount);
 		}, 500);
 
-		onCleanup(() => {
+		return () => {
 			lifecycle.isDisposed = true;
 			window.removeEventListener("pagehide", flushSettings);
 			flushSettings();
@@ -934,7 +935,7 @@ export function useSimulation() {
 			gpuSimulation?.destroy();
 			clearInterval(scaleTimer);
 			clearInterval(metricsInterval);
-		});
+		};
 	});
 
 	return {

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from "lucide-solid";
+import { ChevronDown, ChevronUp } from "@lucide/solid";
 
 interface Props {
 	collapsed: () => boolean;

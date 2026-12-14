@@ -1,5 +1,5 @@
-import { Heart } from "lucide-solid";
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { Heart } from "@lucide/solid";
+import { createSignal, onSettled } from "solid-js";
 
 import { loadFavorites, type SimulationSettings } from "../../utils/storage";
 import { Button } from "../Button";
@@ -45,7 +45,7 @@ export const FavoriteButton = (props: Props) => {
 		setSaved(true);
 		setTimeout(() => {
 			setJustSaved(false);
-			checkIfCurrentSettingsMatchFavorite();
+			queueMicrotask(checkIfCurrentSettingsMatchFavorite);
 		}, 2000);
 	}
 
@@ -53,14 +53,19 @@ export const FavoriteButton = (props: Props) => {
 		checkIfCurrentSettingsMatchFavorite();
 	}
 
-	onMount(() => {
+	onSettled(() => {
 		checkIfCurrentSettingsMatchFavorite();
 		window.addEventListener("favorites-updated", handleFavoritesUpdated);
-		window.addEventListener("storage", (e) => {
-			if (e.key === "simulation-favorites") {
-				checkIfCurrentSettingsMatchFavorite();
-			}
-		});
+		const controller = new AbortController();
+		window.addEventListener(
+			"storage",
+			(e) => {
+				if (e.key === "simulation-favorites") {
+					checkIfCurrentSettingsMatchFavorite();
+				}
+			},
+			{ signal: controller.signal },
+		);
 
 		const intervalId = setInterval(() => {
 			if (!justSaved()) {
@@ -68,13 +73,11 @@ export const FavoriteButton = (props: Props) => {
 			}
 		}, 500);
 
-		onCleanup(() => {
+		return () => {
+			controller.abort();
 			clearInterval(intervalId);
-		});
-	});
-
-	onCleanup(() => {
-		window.removeEventListener("favorites-updated", handleFavoritesUpdated);
+			window.removeEventListener("favorites-updated", handleFavoritesUpdated);
+		};
 	});
 
 	return (

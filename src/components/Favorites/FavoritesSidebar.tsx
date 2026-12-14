@@ -1,5 +1,5 @@
-import { Edit2, Play, Trash2, X } from "lucide-solid";
-import { createSignal, For, onMount } from "solid-js";
+import { Edit2, Play, Trash2, X } from "@lucide/solid";
+import { createSignal, For, onSettled } from "solid-js";
 
 import {
 	type Favorite,
@@ -31,24 +31,21 @@ export const FavoritesSidebar = (props: Props) => {
 		setFavorites(loadFavorites());
 	};
 
-	onMount(() => {
+	onSettled(() => {
 		refreshFavorites();
-		window.addEventListener("storage", (e) => {
-			if (e.key === "simulation-favorites") {
-				refreshFavorites();
-			}
-		});
-	});
-
-	const handleFavoritesUpdated = () => {
-		refreshFavorites();
-	};
-
-	onMount(() => {
-		window.addEventListener("favorites-updated", handleFavoritesUpdated);
-		return () => {
-			window.removeEventListener("favorites-updated", handleFavoritesUpdated);
-		};
+		const controller = new AbortController();
+		const { signal } = controller;
+		window.addEventListener(
+			"storage",
+			(event) => {
+				if (event.key === "simulation-favorites") {
+					refreshFavorites();
+				}
+			},
+			{ signal },
+		);
+		window.addEventListener("favorites-updated", refreshFavorites, { signal });
+		return () => controller.abort();
 	});
 
 	const handleDelete = (id: string, e: Event) => {

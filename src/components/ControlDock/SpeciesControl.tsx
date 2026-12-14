@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import {
 	COLOR_PRESETS,
@@ -104,7 +104,9 @@ export const SpeciesControl = (props: SpeciesControlProps) => {
 						<div class="preset-list flex flex-col gap-2 min-w-[120px] max-h-[250px] overflow-y-auto">
 							<For each={presetEntries}>
 								{([presetName, presetColors]) => {
-									const isActive = props.config.colorPreset === presetName;
+									const isActive = createMemo(
+										() => props.config.colorPreset === presetName,
+									);
 
 									return (
 										<button
@@ -114,12 +116,12 @@ export const SpeciesControl = (props: SpeciesControlProps) => {
 												close();
 											}}
 											class={`flex items-center gap-2 p-1 rounded-lg hover:bg-white/10 transition-all w-full text-left cursor-pointer ${
-												isActive ? "bg-white/15" : ""
+												isActive() ? "bg-white/15" : ""
 											}`}
 										>
 											<div
 												class={`w-8 h-6 rounded-lg border backdrop-blur-sm ${
-													isActive ? "border-white/40" : "border-white/20"
+													isActive() ? "border-white/40" : "border-white/20"
 												}`}
 												style={{
 													"background-image": `linear-gradient(90deg, ${presetColors.low}, ${presetColors.mid}, ${presetColors.high})`,
@@ -127,7 +129,7 @@ export const SpeciesControl = (props: SpeciesControlProps) => {
 											/>
 											<span
 												class={`text-xs uppercase font-medium tracking-wider ${
-													isActive ? "text-white" : "text-gray-300"
+													isActive() ? "text-white" : "text-gray-300"
 												}`}
 											>
 												{presetName}
@@ -246,7 +248,6 @@ export const SpeciesTabs = (props: SpeciesTabsProps) => {
 			<div class="flex gap-1 border-b border-white/10 pb-2">
 				<For each={[0, 1, 2]}>
 					{(index) => {
-						const preset = getColorPreset(props.configs[index].colorPreset);
 						return (
 							<button
 								type="button"
@@ -260,7 +261,11 @@ export const SpeciesTabs = (props: SpeciesTabsProps) => {
 								<div class="flex items-center justify-center gap-2">
 									<div
 										class="w-2 h-2 rounded-full"
-										style={{ background: preset.mid }}
+										style={{
+											background: getColorPreset(
+												props.configs.at(index)?.colorPreset ?? "neon",
+											).mid,
+										}}
 									/>
 									Species {index + 1}
 								</div>

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onMount } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 
 import type {
 	SlimeConfig,
@@ -52,21 +52,19 @@ interface Props {
 
 const STORAGE_KEY = "controldock-collapsed";
 
+function getInitialCollapsed() {
+	try {
+		return localStorage.getItem(STORAGE_KEY) !== "false";
+	} catch {
+		return true;
+	}
+}
+
 export const ControlDock = (props: Props) => {
-	const [collapsed, setCollapsed] = createSignal(true);
-
-	onMount(() => {
+	const [collapsed, setCollapsed] = createSignal(getInitialCollapsed());
+	createEffect(collapsed, (isCollapsed) => {
 		try {
-			const stored = localStorage.getItem(STORAGE_KEY);
-			if (stored !== null) {
-				setCollapsed(stored === "true");
-			}
-		} catch {}
-	});
-
-	createEffect(() => {
-		try {
-			localStorage.setItem(STORAGE_KEY, String(collapsed()));
+			localStorage.setItem(STORAGE_KEY, String(isCollapsed));
 		} catch {}
 	});
 
@@ -153,6 +151,9 @@ export const ControlDock = (props: Props) => {
 									<InteractionMatrix
 										config={props.slimeConfig()}
 										locked={props.lockedSettings().interactions}
+										onPreset={(matrix) =>
+											props.onSlimeConfigChange("interactions", matrix)
+										}
 										onChange={(row, col, value) =>
 											props.onSlimeConfigChange(
 												"interactions",

@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 
 export interface Viewport {
 	x: number;
@@ -22,15 +22,15 @@ export function useViewport() {
 		height: window.innerHeight,
 	});
 
-	onMount(() => {
+	onSettled(() => {
 		const handleResize = () => {
 			setCanvasSize({ width: window.innerWidth, height: window.innerHeight });
 		};
 		window.addEventListener("resize", handleResize);
 
-		onCleanup(() => {
+		return () => {
 			window.removeEventListener("resize", handleResize);
-		});
+		};
 	});
 
 	return {

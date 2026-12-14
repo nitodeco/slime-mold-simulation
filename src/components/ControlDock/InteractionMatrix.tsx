@@ -8,6 +8,7 @@ interface InteractionMatrixProps {
 	config: SlimeConfig;
 	locked: boolean;
 	onChange: (row: number, col: number, value: number) => void;
+	onPreset: (matrix: number[][]) => void;
 	onToggleLock: () => void;
 }
 
@@ -53,15 +54,6 @@ export const InteractionMatrix = (props: InteractionMatrixProps) => {
 		return "transparent";
 	};
 
-	const applyPreset = (matrix: number[][], close: () => void) => {
-		for (let rowIndex = 0; rowIndex < 3; rowIndex++) {
-			for (let colIndex = 0; colIndex < 3; colIndex++) {
-				props.onChange(rowIndex, colIndex, matrix[rowIndex][colIndex]);
-			}
-		}
-		close();
-	};
-
 	return (
 		<div class="glass-panel-subtle flex flex-col gap-4 p-3 rounded-xl h-full">
 			<div class="flex items-center justify-between">
@@ -86,7 +78,10 @@ export const InteractionMatrix = (props: InteractionMatrixProps) => {
 								{(preset) => (
 									<button
 										type="button"
-										onClick={() => applyPreset(preset.matrix, close)}
+										onClick={() => {
+											props.onPreset(preset.matrix);
+											close();
+										}}
 										class="text-left px-2.5 py-1.5 text-sm hover:bg-white/10 rounded-xl text-gray-200 hover:text-white transition-all cursor-pointer"
 									>
 										{preset.name}
@@ -107,15 +102,16 @@ export const InteractionMatrix = (props: InteractionMatrixProps) => {
 
 				<For each={[0, 1, 2]}>
 					{(row) => {
-						const rowColor = getColorPreset(
-							props.config.species[row].colorPreset,
-						).mid;
 						return (
 							<>
 								<div class="flex items-center justify-center">
 									<div
 										class="w-2 h-2 rounded-full"
-										style={{ background: rowColor }}
+										style={{
+											background: getColorPreset(
+												props.config.species.at(row)?.colorPreset ?? "neon",
+											).mid,
+										}}
 										title={`Species ${row + 1}`}
 									/>
 								</div>

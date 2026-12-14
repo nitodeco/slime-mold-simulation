@@ -1,4 +1,4 @@
-import { Atom, Pause, Play, RotateCcw, Sparkles } from "lucide-solid";
+import { Atom, Pause, Play, RotateCcw, Sparkles } from "@lucide/solid";
 import { Show } from "solid-js";
 
 import { Button } from "../Button";

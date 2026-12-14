@@ -1,14 +1,18 @@
-FROM oven/bun:1.3 AS builder
+FROM ghcr.io/jdx/mise:debian AS builder
 
 WORKDIR /app
 
+COPY mise.toml ./
+RUN mise trust && mise install
+
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
+RUN mise exec -- bun install --frozen-lockfile --network-concurrency=4
 
-COPY . .
-RUN bun run build
+COPY index.html tsconfig.json vite.config.ts ./
+COPY src ./src
+RUN mise exec -- bun run build
 
-FROM nginx:alpine
+FROM docker.io/library/nginx:alpine
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf

@@ -1,5 +1,5 @@
-import { createSignal, type JSX, onCleanup, onMount, Show } from "solid-js";
-import { Portal } from "solid-js/web";
+import { type JSX, Portal } from "@solidjs/web";
+import { createSignal, onSettled, Show } from "solid-js";
 
 interface PopoverProps {
 	trigger: (props: { isOpen: boolean; toggle: () => void }) => JSX.Element;
@@ -56,16 +56,16 @@ export const Popover = (props: PopoverProps) => {
 		}
 	}
 
-	onMount(() => {
+	onSettled(() => {
 		document.addEventListener("mousedown", handleClickOutside);
 		window.addEventListener("scroll", handleScrollOrResize, true);
 		window.addEventListener("resize", handleScrollOrResize);
 
-		onCleanup(() => {
+		return () => {
 			document.removeEventListener("mousedown", handleClickOutside);
 			window.removeEventListener("scroll", handleScrollOrResize, true);
 			window.removeEventListener("resize", handleScrollOrResize);
-		});
+		};
 	});
 
 	return (

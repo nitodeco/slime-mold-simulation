@@ -1,5 +1,5 @@
+import { Portal } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
-import { Portal } from "solid-js/web";
 
 import { Button } from "./Button";
 
@@ -28,16 +28,20 @@ interface ConfirmationDialogProps extends BaseDialogProps {
 type DialogProps = InputDialogProps | ConfirmationDialogProps;
 
 export const Dialog = (props: DialogProps) => {
-	const [inputValue, setInputValue] = createSignal(
-		props.variant === "input" ? (props.initialValue ?? "") : "",
-	);
+	const [inputValue, setInputValue] = createSignal("");
 	const dialogId = createUniqueId();
 
-	createEffect(() => {
-		if (props.isOpen && props.variant === "input") {
-			setInputValue(props.initialValue ?? "");
-		}
-	});
+	createEffect(
+		() =>
+			props.isOpen && props.variant === "input"
+				? (props.initialValue ?? "")
+				: undefined,
+		(maybeInitialValue) => {
+			if (maybeInitialValue !== undefined) {
+				setInputValue(maybeInitialValue);
+			}
+		},
+	);
 
 	function handleConfirm() {
 		if (props.variant === "input") {

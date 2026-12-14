@@ -1,4 +1,4 @@
-import { Menu } from "lucide-solid";
+import { Menu } from "@lucide/solid";
 import { createSignal, Show } from "solid-js";
 
 import { Button } from "./components/Button";
